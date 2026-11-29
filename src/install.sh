@@ -498,7 +498,7 @@ confirm() {
   local question="$1" yes="$2" answer=""
   [ "$yes" = 1 ] && return 0
   if ! ( : </dev/tty ) 2>/dev/null; then
-    printf 'x No terminal to ask on / pas de terminal pour demander. Rerun with --yes / relancez avec --yes.\n' >&2
+    printf 'x %s\n' "$(t "Pas de terminal pour demander. Relancez avec --yes." "No terminal to ask on. Rerun with --yes.")" >&2
     return 1
   fi
   read -r -p "$question [y/o/N] " answer </dev/tty || return 1
