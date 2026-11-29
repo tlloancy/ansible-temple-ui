@@ -1,0 +1,118 @@
+.TH ANSIBLE\-TEMPLE 1 "October 2026" "ansible-temple 0.1.2" "User Commands"
+.SH NAME
+ansible\-temple \- choose a service from a playbook catalogue and deploy it locally
+.SH SYNOPSIS
+.B ansible\-temple
+.RI [ repository ]
+.br
+.B ansible\-temple
+.RI [ repository ]
+.BI \-\-run " service"
+.RB [ \-e
+.IR key=value ]...
+.RB [ \-\-dry\-run ]
+.RB [ \-\-yes ]
+.SH DESCRIPTION
+.B ansible\-temple
+reads a Git repository that publishes an Ansible catalogue.
+The repository has
+.I manifest.json
+at its root and one directory per service under
+.IR playbooks/ ,
+each with
+.I info.json
+and
+.IR main.yml .
+.PP
+The program lists the services on the full width of the terminal.
+Opening a service shows the options declared in the catalogue, the
+repository address, and the playbook path.
+.B Deploy
+runs
+.BR ansible\-playbook (1)
+on this machine.
+A playbook that becomes root asks for the sudo password first.
+A playbook with
+.I remove
+set in its catalogue entry also shows
+.BR Remove .
+Remove runs the same playbook with those options and
+.I remove
+set.
+.B Delete data
+sets
+.IR remove_data .
+A successful deploy is stored and fills the options on the next visit.
+A successful remove drops that record.
+.PP
+The reference catalogue is
+.UR https://github.com/elestranobaron/wp\-package\-installator\-playbooks
+.UE .
+Another repository is accepted when it follows the same layout.
+.SH OPTIONS
+.TP
+.I repository
+Use this catalogue for this run.
+The saved address stays.
+.TP
+.B \-\-version
+Print the version and exit.
+.TP
+.B \-\-run \fISERVICE\fP
+Deploy
+.I SERVICE
+from the catalogue without opening the menu. Options come from the catalogue defaults.
+.TP
+.B \-e \fIKEY=VALUE\fP, \-\-extra \fIKEY=VALUE\fP
+Override a playbook option. Repeatable. Only valid with
+.BR \-\-run .
+.TP
+.B \-\-dry\-run
+Print the plan and run
+.B ansible\-playbook \-\-check .
+Only valid with
+.BR \-\-run .
+.TP
+.B \-y , \-\-yes
+Do not ask for confirmation. sudo may still ask for a password. Only valid with
+.BR \-\-run .
+.SH FILES
+.TP
+.I ~/.config/ansible\-temple/repository
+Last catalogue address.
+.TP
+.I ~/.cache/ansible\-temple/catalog
+Checkout of the catalogue.
+.TP
+.I ~/.local/state/ansible\-temple/deployments.json
+Options of each successful deploy, used to fill the screen and to remove the service.
+.SH KEYS
+.TP
+.B Up / Down
+Move.
+.TP
+.B Enter
+Open the selected service, edit a field, deploy, or remove.
+.TP
+.B p
+Propose a pull request to the catalogue.
+.B s
+sends the selected playbook as it is.
+.B n
+starts a new playbook from its name.
+.B f
+opens the selected playbook in
+.BR editor (1)
+so a fix can be sent.
+.TP
+.B Escape / q
+Go back, or quit from the list.
+.SH EXIT STATUS
+0 when the program stops without a failed deploy; the exit status of
+.B ansible\-playbook
+when a deploy was started; 2 on usage or catalogue errors.
+.SH SEE ALSO
+.BR ansible\-playbook (1),
+.BR git (1)
+.SH AUTHOR
+Thomas Lloancy

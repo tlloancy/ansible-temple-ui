@@ -12,4 +12,6 @@ if grep -rq "tlloancy.github.io" "$TMP/ui/docs"; then echo "FAIL  old base URL s
 grep -q "curl -fsSL https://elestranobaron.github.io/ansible-temple-ui/install.sh" "$TMP/ui/docs/index.html" && echo "PASS  page commands use the new base URL" || { echo "FAIL  page commands"; fail=1; }
 grep -q "https://github.com/elestranobaron/ansible-temple-ui" "$TMP/ui/docs/index.html" && echo "PASS  source link follows the account" || { echo "FAIL  source link"; fail=1; }
 grep -q "elestranobaron.github.io/ansible-temple-ui/install.sh" "$TMP/ui/docs/qwen.sh" && echo "PASS  qwen.sh follows the base URL" || { echo "FAIL  qwen.sh"; fail=1; }
+grep -q "https://github.com/elestranobaron/ansible-temple-ui" "$TMP/ui/docs/install.sh" && echo "PASS  install.sh default UI repo follows the account" || { echo "FAIL  install.sh UI repo"; fail=1; }
+grep -q "raw.githubusercontent.com/elestranobaron/ansible-temple-ui/main/docs" "$TMP/ui/docs/qwen.sh" && echo "PASS  qwen.sh raw fallback follows the account" || { echo "FAIL  qwen.sh raw fallback"; fail=1; }
 exit $fail

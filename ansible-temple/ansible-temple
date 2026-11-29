@@ -1,0 +1,1175 @@
+#!/usr/bin/python3
+# Copyright (C) 2026 Thomas Lloancy
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Select a service from an Ansible playbook catalogue and deploy it locally."""
+
+import argparse
+import curses
+import getpass
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+__version__ = "0.1.2"
+
+DEFAULT_REPO = "https://github.com/elestranobaron/wp-package-installator-playbooks"
+CACHE = Path.home() / ".cache" / "ansible-temple" / "catalog"
+CONFIG = Path.home() / ".config" / "ansible-temple" / "repository"
+STATE = Path.home() / ".local" / "state" / "ansible-temple" / "deployments.json"
+
+
+class Fail(Exception):
+    """A condition the program can explain and stop on."""
+
+
+def option_key(option):
+    return option.get("key") or option.get("name") or option.get("id") or "option"
+
+
+def option_label(option):
+    return option.get("label") or option_key(option)
+
+
+def as_text(value):
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return str(value)
+
+
+def is_yes(value):
+    return value.strip().lower() in {"1", "true", "oui", "yes", "vrai"}
+
+
+def remember(url):
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG.write_text(url.strip() + "\n", encoding="utf-8")
+
+
+def read_deployments(path=None):
+    path = path or STATE
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    items = data.get("deployments") if isinstance(data, dict) else None
+    return items if isinstance(items, list) else []
+
+
+def write_deployments(items, path=None):
+    path = path or STATE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8")
+    try:
+        json.dump({"deployments": items}, handle, indent=2, ensure_ascii=False)
+        handle.write("\n")
+        handle.close()
+        os.chmod(handle.name, 0o600)
+        os.replace(handle.name, path)
+    finally:
+        if os.path.exists(handle.name):
+            os.unlink(handle.name)
+
+
+def find_deployment(repository, service_id, path=None):
+    repository = repository.strip()
+    for item in read_deployments(path):
+        if item.get("repository") == repository and item.get("id") == service_id:
+            answers = item.get("answers")
+            return answers if isinstance(answers, dict) else {}
+    return None
+
+
+def remember_deployment(repository, service, answers, path=None):
+    repository = repository.strip()
+    kept = {
+        key: value
+        for key, value in answers.items()
+        if key not in {"remove", "remove_data", "id"}
+    }
+    items = [
+        item for item in read_deployments(path)
+        if not (item.get("repository") == repository and item.get("id") == service["id"])
+    ]
+    items.append({
+        "repository": repository,
+        "id": service["id"],
+        "name": service["name"],
+        "playbook": service["playbook"],
+        "answers": kept,
+    })
+    write_deployments(items, path)
+
+
+def forget_deployment(repository, service_id, path=None):
+    repository = repository.strip()
+    items = [
+        item for item in read_deployments(path)
+        if not (item.get("repository") == repository and item.get("id") == service_id)
+    ]
+    write_deployments(items, path)
+
+
+def remembered():
+    try:
+        return CONFIG.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def git(args, cwd=None):
+    return subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        text=True,
+        capture_output=True,
+    )
+
+
+def fetch(url):
+    """Clone or update the catalogue. Return the checkout directory."""
+    url = url.strip()
+    if not url:
+        raise Fail("empty repository address")
+    local = Path(url)
+    if local.is_dir() and (local / "manifest.json").is_file():
+        return local.resolve()
+    if CACHE.exists() and not (CACHE / ".git").is_dir():
+        shutil.rmtree(CACHE)
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    if (CACHE / ".git").is_dir():
+        origin = git(["remote", "get-url", "origin"], CACHE)
+        if origin.returncode != 0 or origin.stdout.strip() != url:
+            shutil.rmtree(CACHE)
+        else:
+            pulled = git(["pull", "--ff-only"], CACHE)
+            if pulled.returncode != 0:
+                detail = (pulled.stderr or pulled.stdout).strip()
+                raise Fail(detail or "git pull failed")
+            return CACHE
+    cloned = git(["clone", "--depth", "1", url, str(CACHE)])
+    if cloned.returncode != 0:
+        detail = (cloned.stderr or cloned.stdout).strip()
+        raise Fail(detail or "git clone failed")
+    return CACHE
+
+
+def github_remote(repository):
+    """GitHub address for a catalogue, without credentials."""
+    text = repository.strip()
+    path = Path(text)
+    if path.is_dir() and (path / ".git").exists():
+        completed = git(["remote", "get-url", "origin"], path)
+        if completed.returncode != 0:
+            raise Fail("a pull request needs a GitHub repository address")
+        text = completed.stdout.strip()
+    return re.sub(r"https://[^@/]+@", "https://", text)
+
+
+def github_parts(url):
+    """Owner and repository for a GitHub address."""
+    text = url.strip().rstrip("/")
+    if text.endswith(".git"):
+        text = text[:-4]
+    match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:)([^/]+)/([^/]+)", text)
+    if not match:
+        raise Fail("a pull request needs a GitHub repository address")
+    return match.group(1), match.group(2)
+
+
+def playbook_id(name):
+    """Folder name derived from the playbook name."""
+    ident = re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-")
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", ident):
+        raise Fail("use a name that starts with a letter")
+    return ident
+
+
+def playbook_template(name):
+    """info.json, main.yml and the manifest entry for a new playbook."""
+    ident = playbook_id(name)
+    title = name.strip()
+    info = {
+        "id": ident,
+        "name": title,
+        "category": "Service",
+        "description": "",
+        "playbook": f"playbooks/{ident}/main.yml",
+        "remove": True,
+        "options": [
+            {
+                "key": "install_dir",
+                "label": "Install directory",
+                "type": "text",
+                "default": f"/opt/{ident}",
+            }
+        ],
+    }
+    playbook = (
+        "---\n"
+        f"- name: {title}\n"
+        "  hosts: localhost\n"
+        "  connection: local\n"
+        "  gather_facts: false\n"
+        "  vars:\n"
+        f"    install_dir: /opt/{ident}\n"
+        "    remove: false\n"
+        "    remove_data: false\n"
+        "  tasks:\n"
+        "    - name: Show the install directory\n"
+        "      ansible.builtin.debug:\n"
+        '        msg: "{{ install_dir }}"\n'
+        "      when: not remove | bool\n"
+        "\n"
+        "    - name: Remove the service files\n"
+        "      ansible.builtin.file:\n"
+        '        path: "{{ install_dir }}"\n'
+        "        state: absent\n"
+        "      become: true\n"
+        "      when: remove | bool\n"
+    )
+    return ident, info, playbook
+
+
+def append_package(text, package):
+    """Add one package without rewriting the rest of manifest.json."""
+    decoder = json.JSONDecoder()
+    marker = text.find('"packages"')
+    if marker < 0:
+        raise Fail("manifest.json has no packages list")
+    bracket = text.find("[", marker)
+    if bracket < 0:
+        raise Fail("manifest.json has no packages list")
+    found, end = decoder.raw_decode(text, bracket)
+    if not isinstance(found, list):
+        raise Fail("manifest.json has no packages list")
+    blob = json.dumps(package, indent=2, ensure_ascii=False)
+    indented = "\n".join("    " + line if line else line for line in blob.splitlines())
+    head = text[: end - 1]
+    if not head.endswith("\n"):
+        head += "\n"
+    if head.rstrip().endswith("["):
+        piece = "\n" + indented + "\n  "
+    else:
+        piece = ",\n" + indented + "\n  "
+    return head + piece + text[end - 1 :]
+
+
+def add_playbook(root, name):
+    """Write a new playbook into a catalogue checkout. Return its id."""
+    ident, info, playbook = playbook_template(name)
+    folder = Path(root) / "playbooks" / ident
+    if folder.exists():
+        raise Fail(f"{ident} already exists")
+    folder.mkdir(parents=True)
+    (folder / "info.json").write_text(
+        json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    (folder / "main.yml").write_text(playbook, encoding="utf-8")
+    manifest_path = Path(root) / "manifest.json"
+    manifest_path.write_text(
+        append_package(manifest_path.read_text(encoding="utf-8"), info),
+        encoding="utf-8",
+    )
+    return ident
+
+
+def copy_playbook(work, source, ident):
+    """Copy one playbook and its manifest entry into a catalogue checkout."""
+    src = Path(source) / "playbooks" / ident
+    if not (src / "main.yml").is_file() or not (src / "info.json").is_file():
+        raise Fail(f"missing: playbooks/{ident}")
+    dest = Path(work) / "playbooks" / ident
+    if dest.exists():
+        raise Fail(f"{ident} already exists")
+    shutil.copytree(src, dest)
+    info = json.loads((src / "info.json").read_text(encoding="utf-8"))
+    manifest_path = Path(work) / "manifest.json"
+    manifest_path.write_text(
+        append_package(manifest_path.read_text(encoding="utf-8"), info),
+        encoding="utf-8",
+    )
+
+
+def read_json(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise Fail(f"unreadable: {path}: {exc.strerror}") from exc
+    except json.JSONDecodeError as exc:
+        raise Fail(f"invalid JSON: {path}: {exc}") from exc
+
+
+def service_infos(root):
+    base = root / "playbooks"
+    if not base.is_dir():
+        return []
+    found = []
+    for path in sorted(base.glob("*/info.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(data, dict):
+            data["_folder"] = path.parent.name
+            found.append(data)
+    return found
+
+
+def find_info(item, infos):
+    ident = item.get("id")
+    name = item.get("name")
+    for info in infos:
+        if ident and (info.get("id") == ident or info.get("_folder") == ident):
+            return info
+        if name and info.get("name") == name:
+            return info
+    return {}
+
+
+def can_remove(item, info):
+    if isinstance(item.get("remove"), bool):
+        return item["remove"]
+    return info.get("remove") is True
+
+
+def load_catalog(root):
+    """Return the services whose playbook file is present."""
+    root = Path(root)
+    manifest = read_json(root / "manifest.json")
+    packages = manifest.get("packages")
+    if not isinstance(packages, list):
+        raise Fail("manifest.json has no packages list")
+    infos = service_infos(root)
+    catalog = []
+    for item in packages:
+        if not isinstance(item, dict):
+            continue
+        info = find_info(item, infos)
+        folder = info.get("_folder") or item.get("id") or "service"
+        playbook = item.get("playbook") or info.get("playbook") or f"playbooks/{folder}/main.yml"
+        if not (root / playbook).is_file():
+            continue
+        options = item.get("options")
+        if not isinstance(options, list):
+            options = info.get("options") if isinstance(info.get("options"), list) else []
+        catalog.append({
+            "id": item.get("id") or info.get("id") or folder,
+            "name": item.get("name") or info.get("name") or folder,
+            "category": item.get("category") or info.get("category") or "",
+            "description": item.get("description") or info.get("description") or "",
+            "playbook": playbook,
+            "options": [opt for opt in options if isinstance(opt, dict)],
+            "remove": can_remove(item, info),
+        })
+    if not catalog:
+        raise Fail("no usable playbook in this repository")
+    return catalog
+
+
+def clip(text, width):
+    text = str(text).replace("\n", " ")
+    if width <= 0:
+        return ""
+    if len(text) <= width:
+        return text
+    if width == 1:
+        return "…"
+    return text[: width - 1] + "…"
+
+
+def write_at(window, y, x, text, attr=0):
+    height, width = window.getmaxyx()
+    if y < 0 or y >= height or x >= width:
+        return
+    window.addnstr(y, x, text, width - x - 1, attr)
+
+
+def row_text(service, width):
+    category = service["category"]
+    name = service["name"]
+    if not category or width < len(category) + 8:
+        return clip(name, width)
+    room = width - len(category) - 2
+    return clip(name, room).ljust(room) + "  " + category
+
+
+class Screen:
+    def __init__(self, window):
+        self.window = window
+        curses.curs_set(0)
+        self.window.keypad(True)
+        self.gold = curses.A_NORMAL
+        self.dim = curses.A_DIM
+        self.alert = curses.A_BOLD
+        curses.set_escdelay(25)
+        if curses.has_colors():
+            curses.start_color()
+            curses.use_default_colors()
+            curses.init_pair(1, curses.COLOR_WHITE, -1)
+            curses.init_pair(2, curses.COLOR_YELLOW, -1)
+            self.gold = curses.color_pair(2)
+            self.dim = curses.color_pair(1) | curses.A_DIM
+            self.alert = curses.color_pair(2) | curses.A_BOLD
+
+    def size(self):
+        return self.window.getmaxyx()
+
+    def line(self, y, x, text, attr=0):
+        write_at(self.window, y, x, text, attr)
+
+    def bar(self, y, text, attr):
+        _, width = self.size()
+        self.line(y, 0, clip(text, width - 1).ljust(width - 1), attr)
+
+    def key(self):
+        key = self.window.get_wch()
+        if key in (27, "\x1b", curses.KEY_EXIT):
+            return "\x1b"
+        return key
+
+
+def ask_text(screen, title, hint, initial, allow_empty=False, footer="Enter continue    Esc back"):
+    value = initial or ""
+    curses.curs_set(1)
+    try:
+        while True:
+            screen.window.erase()
+            height, width = screen.size()
+            screen.bar(0, " ansible-temple", screen.gold | curses.A_BOLD)
+            screen.line(2, 2, title, screen.gold)
+            if hint:
+                screen.line(3, 2, clip(hint, width - 4), screen.dim)
+            screen.bar(5, " " + value, curses.A_REVERSE)
+            screen.line(height - 1, 2, footer, screen.dim)
+            screen.window.refresh()
+            key = screen.key()
+            if key in ("\x1b", curses.KEY_EXIT):
+                return None
+            if key in ("\n", "\r", curses.KEY_ENTER):
+                text = value.strip()
+                if text or allow_empty:
+                    return text
+                continue
+            if key in (curses.KEY_BACKSPACE, "\b", "\x7f"):
+                value = value[:-1]
+            elif isinstance(key, str) and key.isprintable():
+                value += key
+    finally:
+        curses.curs_set(0)
+
+
+def ask_repository(screen, initial):
+    return ask_text(
+        screen,
+        "Catalogue repository",
+        "playbooks/<id>/info.json, main.yml, and manifest.json at the root",
+        initial or DEFAULT_REPO,
+        allow_empty=True,
+        footer="Enter continue    Esc quit",
+    )
+
+
+def choose_service(screen, catalog, repository):
+    cursor = 0
+    offset = 0
+    while True:
+        screen.window.erase()
+        height, width = screen.size()
+        if height < 8 or width < 40:
+            screen.line(0, 0, "Terminal too small", screen.alert)
+            screen.window.refresh()
+            screen.key()
+            return None
+        screen.bar(0, f" ansible-temple    {len(catalog)} services", screen.gold | curses.A_BOLD)
+        screen.line(1, 2, clip(repository, width - 4), screen.dim)
+        top = 3
+        body = height - 5
+        if cursor < offset:
+            offset = cursor
+        if cursor >= offset + body:
+            offset = cursor - body + 1
+        for row in range(body):
+            index = offset + row
+            if index >= len(catalog):
+                break
+            text = row_text(catalog[index], width - 1)
+            attr = curses.A_REVERSE if index == cursor else screen.gold
+            screen.bar(top + row, text, attr)
+        current = catalog[cursor]
+        screen.line(height - 2, 2, clip(current["description"], width - 4), screen.dim)
+        screen.line(height - 1, 2, "Up Down move    Enter open    p propose    q quit", screen.dim)
+        screen.window.refresh()
+        key = screen.key()
+        if key in ("q", "\x1b"):
+            return None
+        if key in (curses.KEY_UP, "k"):
+            cursor = max(0, cursor - 1)
+        elif key in (curses.KEY_DOWN, "j"):
+            cursor = min(len(catalog) - 1, cursor + 1)
+        elif key == "p":
+            return ("propose", current)
+        elif key in ("\n", "\r", curses.KEY_ENTER):
+            return ("open", current)
+
+
+def option_shown(option, value):
+    text = as_text(value)
+    if (option.get("type") or "text") == "password":
+        text = "•" * len(text)
+    return text or "—"
+
+
+def confirm_remove(screen, service, answers):
+    """Confirm removal. Return the answers plus remove flags, or None."""
+    delete_data = False
+    cursor = 1
+    while True:
+        screen.window.erase()
+        height, width = screen.size()
+        screen.bar(0, " ansible-temple", screen.gold | curses.A_BOLD)
+        screen.line(2, 2, "Remove " + service["name"], screen.gold | curses.A_BOLD)
+        y = 4
+        for option in service["options"]:
+            key = option_key(option)
+            if key not in answers or y >= height - 5:
+                continue
+            text = f"{option_label(option)}  {option_shown(option, answers[key])}"
+            screen.line(y, 2, clip(text, width - 4), screen.dim)
+            y += 1
+        data = "yes" if delete_data else "no"
+        data_attr = curses.A_REVERSE if cursor == 0 else screen.gold
+        screen.bar(height - 4, " Delete data  " + data, data_attr)
+        action_attr = curses.A_REVERSE | screen.alert if cursor == 1 else screen.alert
+        screen.bar(height - 2, " Remove", action_attr)
+        screen.line(height - 1, 2, "Enter    Esc back", screen.dim)
+        screen.window.refresh()
+        key = screen.key()
+        if key in ("\x1b", "q"):
+            return None
+        if key in (curses.KEY_UP, "k"):
+            cursor = 0
+        elif key in (curses.KEY_DOWN, "j"):
+            cursor = 1
+        elif key in ("\n", "\r", curses.KEY_ENTER, " "):
+            if cursor == 0:
+                delete_data = not delete_data
+            else:
+                chosen = dict(answers)
+                chosen["remove"] = True
+                chosen["remove_data"] = delete_data
+                return chosen
+
+
+def edit_service(screen, service, repository, prior=None):
+    options = service["options"]
+    values = []
+    for option in options:
+        key = option_key(option)
+        if prior is not None and key in prior:
+            values.append(as_text(prior[key]))
+        else:
+            values.append(as_text(option.get("default")))
+    cursor = 0
+    editing = False
+    buffer = ""
+    deploy_at = len(options)
+    remove_at = deploy_at + 1 if service.get("remove") else None
+    last = remove_at if remove_at is not None else deploy_at
+    while True:
+        screen.window.erase()
+        height, width = screen.size()
+        screen.bar(0, " ansible-temple", screen.gold | curses.A_BOLD)
+        screen.line(2, 2, service["name"], screen.gold | curses.A_BOLD)
+        screen.line(3, 2, clip(service["playbook"], width - 4), screen.dim)
+        screen.line(4, 2, clip(repository, width - 4), screen.dim)
+        if prior is not None:
+            screen.line(5, 2, "Deployed", screen.dim)
+        top = 6
+        body = max(1, height - top - 1)
+        start = 0
+        if cursor >= body:
+            start = cursor - body + 1
+        for row in range(body):
+            index = start + row
+            if index < len(options):
+                shown = buffer if editing and index == cursor else values[index]
+                shown = option_shown(options[index], shown)
+                label = option_label(options[index])
+                text = f"{label}  {shown}"
+                attr = curses.A_REVERSE if index == cursor else screen.gold
+                screen.bar(top + row, " " + clip(text, width - 2), attr)
+            elif index == deploy_at:
+                attr = curses.A_REVERSE | screen.alert if index == cursor else screen.alert
+                screen.bar(top + row, " Deploy", attr)
+            elif remove_at is not None and index == remove_at:
+                attr = curses.A_REVERSE | screen.alert if index == cursor else screen.alert
+                screen.bar(top + row, " Remove", attr)
+        footer = "Enter edit, deploy, or remove    Esc back" if remove_at is not None else "Enter edit or deploy    Esc back"
+        screen.line(height - 1, 2, footer, screen.dim)
+        screen.window.refresh()
+        key = screen.key()
+        if editing:
+            if key in ("\n", "\r", curses.KEY_ENTER):
+                values[cursor] = buffer
+                editing = False
+            elif key == "\x1b":
+                editing = False
+            elif key in (curses.KEY_BACKSPACE, "\b", "\x7f"):
+                buffer = buffer[:-1]
+            elif isinstance(key, str) and key.isprintable():
+                buffer += key
+            continue
+        if key in ("\x1b", "q"):
+            return None
+        if key in (curses.KEY_UP, "k"):
+            cursor = max(0, cursor - 1)
+        elif key in (curses.KEY_DOWN, "j"):
+            cursor = min(last, cursor + 1)
+        elif key in ("\n", "\r", curses.KEY_ENTER, " "):
+            if cursor == deploy_at:
+                return encode(options, values)
+            if remove_at is not None and cursor == remove_at:
+                confirmed = confirm_remove(screen, service, encode(options, values))
+                if confirmed is not None:
+                    return confirmed
+                continue
+            kind = options[cursor].get("type") or "text"
+            if kind == "boolean":
+                values[cursor] = "no" if is_yes(values[cursor]) else "yes"
+            elif key == " ":
+                continue
+            else:
+                editing = True
+                buffer = values[cursor]
+
+
+def encode(options, values):
+    answers = {}
+    for option, value in zip(options, values):
+        kind = option.get("type") or "text"
+        if kind == "number" and value.strip():
+            try:
+                answers[option_key(option)] = int(value)
+                continue
+            except ValueError:
+                pass
+        if kind == "boolean":
+            answers[option_key(option)] = is_yes(value)
+        else:
+            answers[option_key(option)] = value
+    return answers
+
+
+def propose_menu(screen, service, repository):
+    """Choose a new playbook or a fix. Return the proposal, or None."""
+    while True:
+        screen.window.erase()
+        height, width = screen.size()
+        screen.bar(0, " ansible-temple", screen.gold | curses.A_BOLD)
+        screen.line(2, 2, "Propose a pull request", screen.gold)
+        screen.line(3, 2, clip(repository, width - 4), screen.dim)
+        screen.bar(5, " s  send " + service["name"], screen.gold)
+        screen.bar(6, " n  new playbook", screen.gold)
+        screen.bar(7, " f  fix " + service["name"], screen.gold)
+        screen.line(height - 1, 2, "s, n, or f    Esc back", screen.dim)
+        screen.window.refresh()
+        key = screen.key()
+        if key in ("\x1b", "q"):
+            return None
+        if key == "s":
+            return {
+                "kind": "send",
+                "id": service["id"],
+                "name": service["name"],
+                "playbook": service["playbook"],
+            }
+        if key == "n":
+            name = ask_text(screen, "Playbook name", "A folder and an info.json are created from this name", "")
+            if name:
+                return {"kind": "new", "name": name}
+        elif key == "f":
+            summary = ask_text(screen, "What changes", service["name"], "")
+            if summary:
+                return {
+                    "kind": "fix",
+                    "id": service["id"],
+                    "name": service["name"],
+                    "playbook": service["playbook"],
+                    "summary": summary,
+                }
+
+
+def playbook_needs_root(playbook):
+    """True when a task becomes root."""
+    text = Path(playbook).read_text(encoding="utf-8")
+    return re.search(r"(?m)^\s*become:\s*(true|yes)\s*$", text) is not None
+
+
+def askpass_sudo_args(argv):
+    """sudo arguments that read the password from SUDO_ASKPASS.
+
+    Ansible's own sudo command reads the password on the terminal. Linux Mint
+    prints an asterisk for each character there, and that exchange never
+    finishes. -A asks the helper program instead.
+    """
+    cleaned = []
+    skip = 0
+    for arg in argv:
+        if skip:
+            skip -= 1
+            continue
+        if arg in {"-S", "-n", "--stdin", "--non-interactive"}:
+            continue
+        if arg == "-p":
+            skip = 1
+            continue
+        if arg.startswith("-") and not arg.startswith("--"):
+            body = arg[1:].replace("S", "").replace("n", "")
+            if not body:
+                continue
+            cleaned.append("-" + body)
+            continue
+        cleaned.append(arg)
+    return ["sudo", "-A", *cleaned]
+
+
+def sudo_needs_password():
+    """True when sudo will not run a command without a password."""
+    completed = subprocess.run(["sudo", "-n", "true"], capture_output=True)
+    return completed.returncode != 0
+
+
+def playbook_command(playbook, extra, check=False):
+    """ansible-playbook command."""
+    command = ["ansible-playbook", str(playbook), "-e", f"@{extra}"]
+    if check:
+        command.append("--check")
+    return command
+
+
+def become_environment(env):
+    """Ask for the administrator password and return env for sudo -A.
+
+    The password stays in a file this process can read. sudo's askpass helper
+    prints that file. Caller deletes the directory afterwards.
+    """
+    password = getpass.getpass("Mot de passe administrateur : ")
+    directory = Path(tempfile.mkdtemp(prefix="ansible-temple-"))
+    os.chmod(directory, 0o700)
+    secret = directory / "password"
+    secret.write_text(password + "\n", encoding="utf-8")
+    os.chmod(secret, 0o600)
+    askpass = directory / "askpass"
+    askpass.write_text(
+        "#!/usr/bin/python3\n"
+        "import pathlib, sys\n"
+        f"sys.stdout.write(pathlib.Path({str(secret)!r}).read_text())\n",
+        encoding="utf-8",
+    )
+    os.chmod(askpass, 0o700)
+    program = shlex.join([sys.executable, str(Path(__file__).resolve()), "--sudo-askpass"])
+    env = dict(env)
+    env["SUDO_ASKPASS"] = str(askpass)
+    env["ANSIBLE_BECOME_EXE"] = program
+    return env, directory
+
+
+def run_playbook(root, service, answers, check=False, announce=True):
+    playbook = Path(root) / service["playbook"]
+    if shutil.which("ansible-playbook") is None:
+        raise Fail("ansible-playbook is missing. Install the ansible package.")
+    payload = dict(answers)
+    payload["id"] = service["id"]
+    handle = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
+    become_dir = None
+    try:
+        json.dump(payload, handle, ensure_ascii=False)
+        handle.close()
+        os.chmod(handle.name, 0o600)
+        env = os.environ.copy()
+        if playbook_needs_root(playbook) and sudo_needs_password():
+            env, become_dir = become_environment(env)
+        if announce:
+            print(f"ansible-temple: {service['name']}")
+            print(f"repository: {root}")
+            print(f"playbook: {playbook}")
+            print()
+        completed = subprocess.run(
+            playbook_command(playbook, handle.name, check=check),
+            cwd=root,
+            env=env,
+        )
+    finally:
+        try:
+            os.unlink(handle.name)
+        except OSError:
+            pass
+        if become_dir is not None:
+            shutil.rmtree(become_dir, ignore_errors=True)
+    return completed.returncode
+
+
+def command_error(completed, fallback):
+    detail = (completed.stderr or completed.stdout or "").strip()
+    return detail or fallback
+
+
+def github_identity():
+    if shutil.which("gh") is None:
+        raise Fail("GitHub CLI is missing. Install gh and run gh auth login.")
+    completed = subprocess.run(
+        ["gh", "api", "user", "--jq", "[.login, .name, .id] | @tsv"],
+        text=True,
+        capture_output=True,
+    )
+    if completed.returncode != 0:
+        raise Fail("gh is not logged in. Run gh auth login.")
+    login, name, uid = (completed.stdout.strip().split("\t") + ["", ""])[:3]
+    if not login:
+        raise Fail("gh is not logged in. Run gh auth login.")
+    email = f"{uid}+{login}@users.noreply.github.com" if uid else f"{login}@users.noreply.github.com"
+    return login, name or login, email
+
+
+def send_proposal(url, spec):
+    """Clone the catalogue, apply the proposal, and open a pull request."""
+    url = github_remote(url)
+    owner, repo = github_parts(url)
+    login, person, email = github_identity()
+    if spec["kind"] == "new":
+        ident = playbook_id(spec["name"])
+        title = f"Add playbook {ident}"
+        body = f"New playbook `{ident}`, proposed from ansible-temple.\n"
+    elif spec["kind"] == "send":
+        ident = spec["id"]
+        title = f"Add playbook {ident}"
+        info_path = Path(spec["source"]) / "playbooks" / ident / "info.json"
+        try:
+            description = json.loads(info_path.read_text(encoding="utf-8")).get("description") or ""
+        except (OSError, json.JSONDecodeError):
+            description = ""
+        body = (description.strip() + "\n\n" if description.strip() else "") + "Proposed from ansible-temple.\n"
+    else:
+        ident = spec["id"]
+        title = f"Fix {ident}"
+        body = spec["summary"].strip() + "\n\nProposed from ansible-temple.\n"
+    branch = f"ansible-temple/{ident}-{uuid.uuid4().hex[:6]}"
+    work = Path(tempfile.mkdtemp(prefix="ansible-temple-"))
+    try:
+        cloned = git(["clone", "--depth", "1", url, str(work)])
+        if cloned.returncode != 0:
+            raise Fail(command_error(cloned, "git clone failed"))
+        checked = git(["checkout", "-b", branch], work)
+        if checked.returncode != 0:
+            raise Fail(command_error(checked, "git checkout failed"))
+        if spec["kind"] == "new":
+            add_playbook(work, spec["name"])
+        elif spec["kind"] == "send":
+            copy_playbook(work, spec["source"], ident)
+        else:
+            folder = Path(spec["playbook"]).parent
+            paths = [work / spec["playbook"], work / folder / "info.json"]
+            missing = [str(path.relative_to(work)) for path in paths if not path.is_file()]
+            if missing:
+                raise Fail("missing: " + ", ".join(missing))
+            editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or "editor"
+            edited = subprocess.run(shlex.split(editor) + [str(path) for path in paths])
+            if edited.returncode != 0:
+                raise Fail("the editor stopped")
+        dirty = git(["status", "--porcelain"], work)
+        if not dirty.stdout.strip():
+            raise Fail("nothing changed")
+        added = git(["add", "-A"], work)
+        if added.returncode != 0:
+            raise Fail(command_error(added, "git add failed"))
+        env = os.environ.copy()
+        env.update({
+            "GIT_AUTHOR_NAME": person,
+            "GIT_AUTHOR_EMAIL": email,
+            "GIT_COMMITTER_NAME": person,
+            "GIT_COMMITTER_EMAIL": email,
+        })
+        committed = subprocess.run(
+            ["git", "commit", "-m", title],
+            cwd=work,
+            text=True,
+            capture_output=True,
+            env=env,
+        )
+        if committed.returncode != 0:
+            raise Fail(command_error(committed, "git commit failed"))
+        if login == owner:
+            head = branch
+            pushed = subprocess.run(
+                ["git", "push", "--set-upstream", "origin", branch],
+                cwd=work,
+                text=True,
+                capture_output=True,
+            )
+        else:
+            fork_env = os.environ.copy()
+            fork_env["GH_PROMPT_DISABLED"] = "1"
+            forked = subprocess.run(
+                ["gh", "repo", "fork", "--remote-name", "fork"],
+                cwd=work,
+                text=True,
+                capture_output=True,
+                env=fork_env,
+            )
+            fork_text = (forked.stderr or "") + (forked.stdout or "")
+            if forked.returncode != 0 and "already exists" not in fork_text.lower():
+                raise Fail(command_error(forked, "could not fork the repository"))
+            if git(["remote", "get-url", "fork"], work).returncode != 0:
+                remote = git(["remote", "add", "fork", f"https://github.com/{login}/{repo}.git"], work)
+                if remote.returncode != 0:
+                    raise Fail(command_error(remote, "could not add the fork"))
+            head = f"{login}:{branch}"
+            pushed = subprocess.run(
+                ["git", "push", "--set-upstream", "fork", branch],
+                cwd=work,
+                text=True,
+                capture_output=True,
+            )
+        if pushed.returncode != 0:
+            raise Fail(command_error(pushed, "git push failed"))
+        created = subprocess.run(
+            [
+                "gh", "pr", "create",
+                "--repo", f"{owner}/{repo}",
+                "--head", head,
+                "--title", title,
+                "--body", body,
+            ],
+            cwd=work,
+            text=True,
+            capture_output=True,
+        )
+        if created.returncode != 0:
+            raise Fail(command_error(created, "could not open the pull request"))
+        print(created.stdout.strip())
+        return 0
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def interact(repository, temporary=False):
+    def draw(window):
+        screen = Screen(window)
+        chosen = repository
+        if not chosen:
+            chosen = ask_repository(screen, remembered() or DEFAULT_REPO)
+            if not chosen:
+                return None
+        window.erase()
+        screen.line(2, 2, "Reading the repository", screen.gold)
+        window.refresh()
+        root = fetch(chosen)
+        if not temporary:
+            remember(chosen)
+        catalog = load_catalog(root)
+        while True:
+            choice = choose_service(screen, catalog, chosen)
+            if choice is None:
+                return None
+            action, service = choice
+            if action == "propose":
+                spec = propose_menu(screen, service, chosen)
+                if spec is None:
+                    continue
+                if spec["kind"] == "send":
+                    spec["source"] = str(root)
+                return ("propose", chosen, spec)
+            prior = find_deployment(chosen, service["id"])
+            answers = edit_service(screen, service, chosen, prior)
+            if answers is None:
+                continue
+            return ("deploy", root, service, answers, chosen)
+
+    return curses.wrapper(draw)
+
+
+def default_answers(service, extra=None):
+    """Fill catalogue option defaults, then apply KEY=VALUE overrides."""
+    options = service.get("options") or []
+    values = [as_text(option.get("default", "")) for option in options]
+    answers = encode(options, values)
+    for item in extra or []:
+        if "=" not in item:
+            raise Fail(f"invalid -e argument: {item} (expected key=value)")
+        key, raw = item.split("=", 1)
+        key = key.strip()
+        if not key:
+            raise Fail(f"invalid -e argument: {item}")
+        kind = "text"
+        for option in options:
+            if option_key(option) == key:
+                kind = option.get("type") or "text"
+                break
+        if kind == "number" and raw.strip():
+            try:
+                answers[key] = int(raw)
+                continue
+            except ValueError:
+                pass
+        if kind == "boolean":
+            answers[key] = is_yes(raw)
+        else:
+            answers[key] = raw
+    return answers
+
+
+def find_service(catalog, ident):
+    """Return the catalogue entry whose id is ident."""
+    for service in catalog:
+        if service["id"] == ident:
+            return service
+    known = ", ".join(item["id"] for item in catalog)
+    raise Fail(f"unknown service {ident!r}. Available: {known}")
+
+
+def confirm_run():
+    """Ask on the terminal. Raise Fail when the answer is not yes."""
+    stream = sys.stdin
+    close = False
+    if not stream.isatty():
+        try:
+            stream = open("/dev/tty", encoding="utf-8")
+            close = True
+        except OSError as exc:
+            raise Fail("no terminal to confirm on; rerun with --yes") from exc
+    try:
+        sys.stdout.write("Continue? [y/N] ")
+        sys.stdout.flush()
+        answer = stream.readline()
+    finally:
+        if close:
+            stream.close()
+    if not is_yes(answer or ""):
+        raise Fail("cancelled")
+
+
+def run_named_service(args):
+    """Clone the catalogue if needed and deploy one service without the menu."""
+    url = args.repository or remembered() or DEFAULT_REPO
+    root = fetch(url)
+    catalog = load_catalog(root)
+    service = find_service(catalog, args.run)
+    answers = default_answers(service, args.extra)
+    print(f"ansible-temple: {service['name']}")
+    print(f"repository: {root}")
+    print(f"playbook: {root / service['playbook']}")
+    print(f"service: {service['id']}")
+    for key, value in sorted(answers.items()):
+        print(f"  {key}={value}")
+    if args.dry_run:
+        print("dry-run: ansible-playbook --check")
+    if not args.yes and not args.dry_run:
+        confirm_run()
+    code = run_playbook(root, service, answers, check=args.dry_run, announce=False)
+    if code == 0 and not args.dry_run:
+        if answers.get("remove"):
+            forget_deployment(url, service["id"])
+        else:
+            remember_deployment(url, service, answers)
+    return code
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(
+        prog="ansible-temple",
+        description="Choose a service from an Ansible playbook catalogue and deploy it on this machine.",
+    )
+    parser.add_argument(
+        "repository",
+        nargs="?",
+        help="catalogue to use for this run; the saved address stays",
+    )
+    parser.add_argument("--version", action="version", version=f"ansible-temple {__version__}")
+    parser.add_argument("--check-catalog", metavar="DIRECTORY", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--run",
+        metavar="SERVICE",
+        help="deploy SERVICE from the catalogue without opening the menu",
+    )
+    parser.add_argument(
+        "-e",
+        "--extra",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="set a playbook option; repeatable",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the plan and run ansible-playbook --check; change nothing",
+    )
+    parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="do not ask for confirmation (sudo may still ask for a password)",
+    )
+    args = parser.parse_args(argv[1:])
+    if args.extra and not args.run:
+        parser.error("-e / --extra is only valid with --run")
+    if args.dry_run and not args.run:
+        parser.error("--dry-run is only valid with --run")
+    if args.yes and not args.run:
+        parser.error("--yes is only valid with --run")
+    return args
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[1] == "--sudo-askpass":
+        os.execvp("sudo", askpass_sudo_args(argv[2:]))
+    args = parse_args(argv)
+    if args.check_catalog:
+        catalog = load_catalog(args.check_catalog)
+        for service in catalog:
+            print(f"{service['id']}\t{service['playbook']}")
+        return 0
+    if args.run:
+        try:
+            return run_named_service(args)
+        except Fail as exc:
+            print(f"ansible-temple: {exc}", file=sys.stderr)
+            return 2
+    try:
+        outcome = interact(args.repository, temporary=bool(args.repository))
+    except Fail as exc:
+        print(f"ansible-temple: {exc}", file=sys.stderr)
+        return 2
+    except curses.error:
+        print("ansible-temple: unusable terminal", file=sys.stderr)
+        return 2
+    if outcome is None:
+        return 0
+    try:
+        if outcome[0] == "propose":
+            _, url, spec = outcome
+            return send_proposal(url, spec)
+        _, root, service, answers, repository = outcome
+        code = run_playbook(root, service, answers)
+        if code == 0:
+            if answers.get("remove"):
+                forget_deployment(repository, service["id"])
+            else:
+                remember_deployment(repository, service, answers)
+        return code
+    except Fail as exc:
+        print(f"ansible-temple: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

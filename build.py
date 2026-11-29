@@ -234,14 +234,13 @@ def build(data):
     tpl = tpl.replace("@BASE_URL@", config.BASE_URL)
     (DOCS / "index.html").write_text(tpl, encoding="utf-8")
 
-    sh = (SRC / "install.sh").read_text(encoding="utf-8").replace("@BASE_URL@", config.BASE_URL)
+    cats = {c["key"]: c for c in config.CATALOGS}
+    sh = subst_sh((SRC / "install.sh").read_text(encoding="utf-8"))
     (DOCS / "install.sh").write_text(sh, encoding="utf-8")
     (DOCS / "install.sh").chmod(0o755)
 
-    q = (SRC / "qwen.sh").read_text(encoding="utf-8")
-    cats = {c["key"]: c for c in config.CATALOGS}
-    q = (q.replace("@BASE_URL@", config.BASE_URL)
-          .replace("@SHORTCUT_CATALOG@", cats[config.SHORTCUT["catalog"]]["url"])
+    q = subst_sh((SRC / "qwen.sh").read_text(encoding="utf-8"))
+    q = (q.replace("@SHORTCUT_CATALOG@", cats[config.SHORTCUT["catalog"]]["url"])
           .replace("@SHORTCUT_ID@", config.SHORTCUT["id"]))
     (DOCS / "qwen.sh").write_text(q, encoding="utf-8")
     (DOCS / "qwen.sh").chmod(0o755)
@@ -256,6 +255,21 @@ def build(data):
 def ui_repo_url():
     m = re.match(r"https://([^.]+)\.github\.io/([^/]+)", config.BASE_URL)
     return f"https://github.com/{m.group(1)}/{m.group(2)}" if m else config.BASE_URL
+
+
+def raw_docs_base():
+    m = re.match(r"https://([^.]+)\.github\.io/([^/]+)", config.BASE_URL)
+    if m:
+        return f"https://raw.githubusercontent.com/{m.group(1)}/{m.group(2)}/main/docs"
+    return config.BASE_URL
+
+
+def subst_sh(text):
+    return (text
+            .replace("@BASE_URL@", config.BASE_URL)
+            .replace("@UI_REPO@", ui_repo_url())
+            .replace("@RAW_BASE@", raw_docs_base())
+            .replace("@TEMPLE_SOURCE@", getattr(config, "ANSIBLE_TEMPLE_SOURCE", "vendored")))
 
 
 def main():

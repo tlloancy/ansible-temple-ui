@@ -1,0 +1,20 @@
+ansible-temple (0.1.2-1) unstable; urgency=medium
+
+  * Remember a deployment and remove it with the same options.
+  * Recommend gh instead of requiring it.
+  * Pass the sudo password through askpass.
+  * Ship the GPL-3.0-or-later license text.
+
+ -- Thomas Lloancy <tlloancy@deter-mi.net>  Sun, 04 Oct 2026 09:16:00 +0200
+
+ansible-temple (0.1.1-1) unstable; urgency=medium
+
+  * Write the interface and the README in English. (Closes: #1149577)
+
+ -- Thomas Lloancy <tlloancy@deter-mi.net>  Thu, 01 Oct 2026 15:14:05 +0200
+
+ansible-temple (0.1.0-1) unstable; urgency=medium
+
+  * Initial release. (Closes: #1149577)
+
+ -- Thomas Lloancy <tlloancy@deter-mi.net>  Thu, 01 Oct 2026 02:44:09 +0200

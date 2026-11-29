@@ -22,3 +22,11 @@ CATALOGS = [
 
 # Pre-selected on the page, and the target of docs/qwen.sh.
 SHORTCUT = {"catalog": "two", "id": "qwen-3-8-27b"}
+
+# How install.sh / qwen.sh obtain the ansible-temple tool:
+#   "vendored"  — the ansible-temple/ folder of this repository
+#                 (elestranobaron/ansible-temple at 19f6ce4 + the minimal CLI patch)
+#   "upstream"  — clone https://github.com/elestranobaron/ansible-temple
+# Override at runtime with --upstream, --source, ANSIBLE_TEMPLE_SOURCE,
+# or ANSIBLE_TEMPLE_REPO_URL (a complete ansible-temple git repository).
+ANSIBLE_TEMPLE_SOURCE = "vendored"

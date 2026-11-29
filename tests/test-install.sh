@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for docs/install.sh. No root, no network except one real clone (test 7).
+# Tests for docs/install.sh. No root, no network (the default install uses the vendored copy).
 # Usage: tests/test-install.sh [path-to-venv-bin-with-ansible-playbook]
 # shellcheck disable=SC2319,SC2181
 set -uo pipefail
@@ -118,7 +118,7 @@ out="$(HOME="$TMP/home" LANG=en_US.UTF-8 PATH="$TMP/stub:$SYSPATH" ANSIBLE_TEMPL
 [ $rc != 0 ] && echo "$out" | grep -q "No terminal"; check "without terminal and without --yes: refuses, changes nothing" $?
 [ ! -e "$TMP/home/.local/share/ansible-temple" ]; check "  ...and wrote nothing" $?
 
-# 7. full flow with stubbed package manager (apt-get stub 'installs' ansible-playbook); real clone of GitHub repo
+# 7. full flow with stubbed package manager (apt-get stub 'installs' ansible-playbook); vendored copy, no GitHub
 cat > "$TMP/stub/apt-get" <<'S'
 #!/bin/sh
 echo "APT-STUB: $*" >> "$STUBLOG"
@@ -127,10 +127,10 @@ S
 chmod +x "$TMP/stub/apt-get"; export STUBDIR="$TMP/stub"
 out="$(run_script debian --yes --no-run)"; rc=$?
 echo "$out" | tail -n 12
-[ $rc = 0 ]; check "full flow (stub apt, real git clone) exits 0" $?
+[ $rc = 0 ]; check "full flow (stub apt, vendored copy) exits 0" $?
 grep -q "SUDO-STUB: apt-get update" "$STUBLOG" && grep -q "SUDO-STUB: apt-get install -y ansible" "$STUBLOG"; check "sudo used visibly for apt update + install ansible only" $?
 grep -q "install -y .*git" "$STUBLOG"; [ $? != 0 ]; check "git/python3 not reinstalled (already present)" $?
-[ -L "$TMP/home/.local/bin/ansible-temple" ] && [ -x "$TMP/home/.local/share/ansible-temple/ansible-temple" ]; check "clone + symlink created" $?
+[ -L "$TMP/home/.local/bin/ansible-temple" ] && [ -x "$TMP/home/.local/share/ansible-temple/ansible-temple" ]; check "vendored copy + symlink created" $?
 "$TMP/home/.local/bin/ansible-temple" --version | grep -q "^ansible-temple 0\."; check "installed command answers --version" $?
 echo "$out" | grep -q "not in your PATH"; check "warns when ~/.local/bin is not in PATH" $?
 
@@ -138,13 +138,17 @@ echo "$out" | grep -q "not in your PATH"; check "warns when ~/.local/bin is not 
 out="$(run_script debian --yes --no-run)"; rc=$?
 [ $rc = 0 ]; check "second run (update) exits 0" $?
 
-# 8b. --run against an ansible-temple that has no --run (upstream main today): clear error, playbook not started
-if ! grep -q -- '--run' "$TMP/home/.local/share/ansible-temple/ansible-temple"; then
-  out="$(run_script debian --yes --catalog https://example.invalid/cat --run redis)"; rc=$?
-  [ $rc != 0 ] && echo "$out" | grep -q "has no --run"; check "installed ansible-temple without --run: clear error, no usage crash" $?
-else
-  ok "upstream ansible-temple already has --run (no-run guard not exercised)"
-fi
+# 8b. vendored copy includes --run
+"$TMP/home/.local/bin/ansible-temple" --help | grep -q -- '--run'; check "vendored ansible-temple has --run" $?
+[ -f "$TMP/home/.local/share/ansible-temple/UPSTREAM.md" ] && grep -q 19f6ce4 "$TMP/home/.local/share/ansible-temple/UPSTREAM.md"
+check "installed tree keeps the upstream-commit note" $?
+
+# 8c. guard still fires if the installed tree has no --run
+mkdir -p "$TMP/fake"
+printf '#!/bin/sh\necho "usage: ansible-temple"\n' > "$TMP/fake/ansible-temple"
+chmod +x "$TMP/fake/ansible-temple"
+out="$(HOME="$TMP/home" LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 PATH="$TMP/stub:$SYSPATH" ANSIBLE_TEMPLE_OS_RELEASE="$TMP/os-debian" ANSIBLE_TEMPLE_VENDOR="$TMP/fake" bash "$SCRIPT" --skip-deps --yes --catalog https://example.invalid/cat --run redis 2>&1)"; rc=$?
+[ $rc != 0 ] && echo "$out" | grep -q "has no --run"; check "tree without --run: clear error, no usage crash" $?
 
 # 9. real ansible on PATH if provided: nothing to install, catalogue loader works
 if [ -n "$ANSIBLE_BIN" ] && [ -x "$ANSIBLE_BIN/ansible-playbook" ]; then
@@ -156,7 +160,7 @@ fi
 
 # 10. uninstall
 out="$(run_script debian --yes --uninstall)"; rc=$?
-[ $rc = 0 ] && [ ! -e "$TMP/home/.local/share/ansible-temple" ] && [ ! -L "$TMP/home/.local/bin/ansible-temple" ]; check "--uninstall removes clone + symlink" $?
+[ $rc = 0 ] && [ ! -e "$TMP/home/.local/share/ansible-temple" ] && [ ! -L "$TMP/home/.local/bin/ansible-temple" ]; check "--uninstall removes install + symlink" $?
 
 # 11. --catalog / --run / -e (plan only; no clone, no Ollama)
 CAT=https://github.com/tlloancy/wp-package-installator-playbooks-two
@@ -189,6 +193,17 @@ out="$(run_script debian --dry-run --with qwen)"; rc=$?
 out="$(HOME="$TMP/home" LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 PATH="$TMP/stub:$SYSPATH" ANSIBLE_TEMPLE_OS_RELEASE="$TMP/os-debian" bash "$HERE/docs/qwen.sh" --dry-run 2>&1)"; rc=$?
 [ $rc = 0 ] && echo "$out" | grep -q "ansible-temple $CAT --run qwen-3-8-27b --yes"; check "docs/qwen.sh --dry-run runs qwen-3-8-27b from playbooks-two" $?
 # the install.sh carries the configured base URL, no placeholder left
+# 12. default plan uses the vendored copy; --upstream names elestranobaron
+out="$(run_script debian --dry-run --skip-deps)"; rc=$?
+[ $rc = 0 ] && echo "$out" | grep -q "copy shipped with this repository"; check "default --dry-run plan uses the vendored copy" $?
+echo "$out" | grep -q "$HERE/ansible-temple"; check "  ...and names the local ansible-temple/ path" $?
+! echo "$out" | grep -q "elestranobaron/ansible-temple.git"; check "  ...and does not clone upstream by default" $?
+out="$(run_script debian --dry-run --skip-deps --upstream)"; rc=$?
+[ $rc = 0 ] && echo "$out" | grep -q "elestranobaron/ansible-temple.git"; check "--upstream plan clones elestranobaron/ansible-temple" $?
+out="$(HOME="$TMP/home" LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 PATH="$TMP/stub:$SYSPATH" ANSIBLE_TEMPLE_OS_RELEASE="$TMP/os-debian" bash -c "cat \"$SCRIPT\" | bash -s -- --dry-run --skip-deps" 2>&1)"; rc=$?
+[ $rc = 0 ] && echo "$out" | grep -q "tlloancy/ansible-temple-ui"; check "piped install.sh (no sibling tree) plans a fetch of this UI repo" $?
+echo "$out" | grep -q "archive/refs/heads/main.tar.gz"; check "  ...and mentions the tarball fallback" $?
+
 grep -q "@[A-Z_]*@" "$HERE/docs/install.sh" "$HERE/docs/qwen.sh"; [ $? != 0 ]; check "no unreplaced @PLACEHOLDER@ in docs/*.sh" $?
 
 echo; echo "passed: $pass  failed: $fail"

@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # install.sh - installs ansible-temple (Linux only), then, if asked, runs one
 # playbook of a catalogue with it.
-# ansible-temple: https://github.com/elestranobaron/ansible-temple  (GPL-3.0-or-later)
+# By default this script installs the vendored copy shipped in this repository
+# (ansible-temple/ : elestranobaron/ansible-temple at 19f6ce4 plus a minimal
+# CLI patch for --run, -e, --dry-run, --yes). License: GPL-3.0-or-later (see
+# that folder's COPYING). Use --upstream (or ANSIBLE_TEMPLE_SOURCE=upstream)
+# to clone https://github.com/elestranobaron/ansible-temple instead.
 # This script and its page: https://tlloancy.github.io/ansible-temple-ui/
 #
 # What it does, in this order, and prints before doing anything:
 #   1. installs python3, git and ansible with your distribution's package
 #      manager, only the ones that are missing (sudo, never hidden);
-#   2. clones ansible-temple into ~/.local/share/ansible-temple;
+#   2. installs ansible-temple into ~/.local/share/ansible-temple
+#      (vendored copy of this repo, unless --upstream);
 #   3. links ~/.local/bin/ansible-temple to it;
 #   4. with --run ID: runs that playbook (ansible-temple CATALOG --run ID --yes)
 #      after the plan and your confirmation; without it: opens the menu
@@ -17,6 +22,8 @@
 #   curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash
 #   curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog URL --run ID
 #   curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --dry-run --catalog URL --run ID
+# If the Pages URL is unreachable:
+#   curl -fsSL https://raw.githubusercontent.com/tlloancy/ansible-temple-ui/main/docs/install.sh | bash
 #
 # Options: see --help.
 
@@ -25,8 +32,15 @@ set -euo pipefail
 # Everything lives in main(), called on the last line: a download cut in the
 # middle never runs half a script.
 main() {
-  local REPO_URL="${ANSIBLE_TEMPLE_REPO_URL:-https://github.com/elestranobaron/ansible-temple.git}"
+  local UI_REPO="${ANSIBLE_TEMPLE_UI_REPO:-https://github.com/tlloancy/ansible-temple-ui}"
+  case "$UI_REPO" in @*|"") UI_REPO="https://github.com/tlloancy/ansible-temple-ui" ;; esac
+  local UPSTREAM_REPO="${ANSIBLE_TEMPLE_UPSTREAM_REPO:-https://github.com/elestranobaron/ansible-temple.git}"
+  local SOURCE="${ANSIBLE_TEMPLE_SOURCE:-vendored}"
+  case "$SOURCE" in @*|"") SOURCE=vendored ;; esac
   local REF="${ANSIBLE_TEMPLE_REF:-main}"
+  # If set, this is treated as a complete ansible-temple git repository
+  # (legacy override, same as --source upstream with that URL).
+  local REPO_URL="${ANSIBLE_TEMPLE_REPO_URL:-}"
   local SHARE="${XDG_DATA_HOME:-$HOME/.local/share}/ansible-temple"
   local BINDIR="$HOME/.local/bin"
   local OS_RELEASE="${ANSIBLE_TEMPLE_OS_RELEASE:-/etc/os-release}"
@@ -56,13 +70,16 @@ install.sh - ansible-temple (Linux only / Linux uniquement)
   --no-run             $(t "installe sans lancer ansible-temple à la fin" "install, do not start ansible-temple at the end")
   --skip-deps          $(t "n'installe pas python3/git/ansible (vous les avez déjà)" "do not install python3/git/ansible (you already have them)")
   --ref REF            $(t "branche ou tag du dépôt à installer (défaut : main)" "branch or tag of the repository to install (default: main)")
+  --upstream           $(t "installer ansible-temple depuis le dépôt en amont (elestranobaron) au lieu de la copie de ce dépôt" "install ansible-temple from the upstream repository (elestranobaron) instead of this repository's copy")
+  --source vendored|upstream  $(t "même choix que ci-dessus (défaut : vendored)" "same choice as above (default: vendored)")
   --uninstall          $(t "retire ansible-temple (pas ansible, pas vos services déployés)" "remove ansible-temple (not ansible, not your deployed services)")
   --catalog URL        $(t "catalogue de playbooks à utiliser (dépôt git avec manifest.json)" "playbook catalogue to use (git repository with manifest.json)")
   --run ID             $(t "après l'installation, lance le playbook ID de ce catalogue sans le menu (plan et confirmation d'abord)" "after installing, run playbook ID of that catalogue without the menu (plan and confirmation first)")
   -e KEY=VALUE         $(t "option du playbook (répétable, avec --run)" "playbook option (repeatable, with --run)")
   -h, --help           $(t "cette aide" "this help")
 
-$(t "Sources :" "Sources:") https://github.com/elestranobaron/ansible-temple  https://tlloancy.github.io/ansible-temple-ui/
+$(t "Par défaut, ansible-temple est pris dans le dossier ansible-temple/ de ce dépôt." "By default, ansible-temple comes from this repository's ansible-temple/ folder.")
+$(t "Sources :" "Sources:") $UI_REPO  $UPSTREAM_REPO  https://tlloancy.github.io/ansible-temple-ui/
 USAGE
   }
 
@@ -73,6 +90,11 @@ USAGE
       --no-run) NORUN=1 ;;
       --skip-deps) SKIPDEPS=1 ;;
       --uninstall) UNINSTALL=1 ;;
+      --upstream) SOURCE=upstream ;;
+      --source)
+        [ $# -ge 2 ] || die "--source demande vendored ou upstream." "--source needs vendored or upstream."
+        SOURCE="$2"; shift ;;
+      --source=*) SOURCE="${1#--source=}" ;;
       --catalog)
         [ $# -ge 2 ] || die "--catalog demande une adresse." "--catalog needs an address."
         CATALOG="$2"; shift ;;
@@ -94,6 +116,16 @@ USAGE
     esac
     shift
   done
+
+  case "$SOURCE" in
+    vendored|upstream) ;;
+    *) die "Source inconnue : $SOURCE (vendored ou upstream)." "Unknown source: $SOURCE (vendored or upstream)." ;;
+  esac
+  if [ -n "$REPO_URL" ]; then
+    SOURCE=upstream
+  else
+    REPO_URL="$UPSTREAM_REPO"
+  fi
 
   if [ -n "$RUNID" ]; then
     case "$RUNID" in
@@ -195,6 +227,103 @@ USAGE
     return 0
   fi
 
+  # Where the vendored tree will come from, if we are not cloning upstream.
+  local FETCH_METHOD="" VENDOR="" TAR_URL=""
+  find_local_vendor() {
+    local here cand
+    if [ -n "${ANSIBLE_TEMPLE_VENDOR:-}" ]; then
+      if [ -x "${ANSIBLE_TEMPLE_VENDOR}/ansible-temple" ]; then
+        (cd "${ANSIBLE_TEMPLE_VENDOR}" && pwd)
+        return 0
+      fi
+      die "ANSIBLE_TEMPLE_VENDOR n'est pas une copie d'ansible-temple : $ANSIBLE_TEMPLE_VENDOR" \
+          "ANSIBLE_TEMPLE_VENDOR is not an ansible-temple tree: $ANSIBLE_TEMPLE_VENDOR"
+    fi
+    if [ -d "$UI_REPO/ansible-temple" ] && [ -x "$UI_REPO/ansible-temple/ansible-temple" ]; then
+      (cd "$UI_REPO/ansible-temple" && pwd)
+      return 0
+    fi
+    if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+      here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+      for cand in "$here/../ansible-temple" "$here/ansible-temple"; do
+        if [ -x "$cand/ansible-temple" ]; then
+          (cd "$cand" && pwd)
+          return 0
+        fi
+      done
+    fi
+    return 1
+  }
+  github_tarball_url() {
+    local repo="${1%.git}"
+    printf '%s/archive/refs/heads/%s.tar.gz' "$repo" "$2"
+  }
+  if [ "$SOURCE" = upstream ]; then
+    FETCH_METHOD=upstream-clone
+  elif VENDOR="$(find_local_vendor)"; then
+    FETCH_METHOD=local
+  else
+    FETCH_METHOD=ui-remote
+    TAR_URL="$(github_tarball_url "$UI_REPO" "$REF")"
+  fi
+
+  install_from_dir() {
+    local src="$1" dest
+    [ -x "$src/ansible-temple" ] || die "Pas d'exécutable ansible-temple dans $src." "No ansible-temple executable in $src."
+    mkdir -p "$(dirname "$SHARE")"
+    dest="$(mktemp -d "${SHARE}.new.XXXXXX")"
+    tar -C "$src" --exclude .git --exclude '__pycache__' -cf - . | tar -C "$dest" -xf -
+    chmod +x "$dest/ansible-temple"
+    rm -rf -- "$SHARE"
+    mv "$dest" "$SHARE"
+  }
+
+  install_from_ui_remote() {
+    local work src extract
+    work="$(mktemp -d)"
+    src=""
+    if command -v git >/dev/null 2>&1 && git clone --depth 1 --branch "$REF" "$UI_REPO" "$work/ui"; then
+      if [ -x "$work/ui/ansible-temple/ansible-temple" ]; then
+        src="$work/ui/ansible-temple"
+      fi
+    fi
+    if [ -z "$src" ]; then
+      mkdir -p "$work/tar"
+      if command -v curl >/dev/null 2>&1 && curl -fsSL "$TAR_URL" | tar -xz -C "$work/tar"; then
+        extract="$(find "$work/tar" -maxdepth 2 -type d -name ansible-temple | head -n 1)"
+        if [ -n "$extract" ] && [ -x "$extract/ansible-temple" ]; then
+          src="$extract"
+        fi
+      fi
+    fi
+    if [ -z "$src" ]; then
+      rm -rf "$work"
+      die "Impossible de récupérer la copie d'ansible-temple de $UI_REPO (git clone et archive $TAR_URL ont échoué)." \
+          "Could not fetch the ansible-temple copy from $UI_REPO (git clone and archive $TAR_URL both failed)."
+    fi
+    install_from_dir "$src"
+    rm -rf "$work"
+  }
+
+  install_from_upstream() {
+    mkdir -p "$(dirname "$SHARE")"
+    if [ -d "$SHARE/.git" ]; then
+      local current
+      current="$(git -C "$SHARE" remote get-url origin 2>/dev/null || true)"
+      if [ "$current" != "$REPO_URL" ]; then
+        run rm -rf -- "$SHARE"
+        run git clone --depth 1 --branch "$REF" "$REPO_URL" "$SHARE"
+      else
+        run git -C "$SHARE" fetch --depth 1 origin "$REF"
+        run git -C "$SHARE" checkout --quiet --detach FETCH_HEAD
+      fi
+    else
+      [ -e "$SHARE" ] && run rm -rf -- "$SHARE"
+      run git clone --depth 1 --branch "$REF" "$REPO_URL" "$SHARE"
+    fi
+    chmod +x "$SHARE/ansible-temple"
+  }
+
   # ---- 4. What is missing ------------------------------------------------
   local pkgs=()
   if [ "$SKIPDEPS" = 0 ]; then
@@ -223,8 +352,24 @@ USAGE
   else
     printf '  1. %s\n' "$(t "paquets : rien à installer ou ignoré (--skip-deps)" "packages: nothing to install, or skipped (--skip-deps)")"
   fi
-  printf '  2. %s\n       $ git clone --depth 1 --branch %s %s %s\n' \
-    "$(t "récupérer ansible-temple (ou le mettre à jour s'il est déjà là) :" "fetch ansible-temple (or update it if already there):")" "$REF" "$REPO_URL" "$SHARE"
+  case "$FETCH_METHOD" in
+    local)
+      printf '  2. %s\n       $ %s  ->  %s\n' \
+        "$(t "installer ansible-temple depuis la copie livrée avec ce dépôt :" "install ansible-temple from the copy shipped with this repository:")" \
+        "$VENDOR" "$SHARE"
+      ;;
+    ui-remote)
+      printf '  2. %s\n       $ git clone --depth 1 --branch %s %s\n       $ cp -a …/ansible-temple %s\n       %s\n' \
+        "$(t "récupérer ce dépôt et installer la copie d'ansible-temple qu'il contient :" "fetch this repository and install the ansible-temple copy it contains:")" \
+        "$REF" "$UI_REPO" "$SHARE" \
+        "$(t "(repli : archive $TAR_URL)" "(fallback: archive $TAR_URL)")"
+      ;;
+    upstream-clone)
+      printf '  2. %s\n       $ git clone --depth 1 --branch %s %s %s\n' \
+        "$(t "récupérer ansible-temple en amont (ou le mettre à jour s'il est déjà là) :" "fetch ansible-temple from upstream (or update it if already there):")" \
+        "$REF" "$REPO_URL" "$SHARE"
+      ;;
+  esac
   printf '  3. %s\n       $ ln -sfn %s %s\n' \
     "$(t "le rendre disponible dans votre PATH :" "make it available in your PATH:")" "$SHARE/ansible-temple" "$BINDIR/ansible-temple"
   local RUN_ARGS=()
@@ -266,7 +411,12 @@ USAGE
     [ "$pm" = apt ] && run ${SUDO[@]+"${SUDO[@]}"} apt-get update
     run "${install_cmd[@]}"
   fi
-  command -v git >/dev/null 2>&1 || die "git est introuvable." "git not found."
+  if [ "$FETCH_METHOD" = upstream-clone ] || [ "$FETCH_METHOD" = ui-remote ]; then
+    command -v git >/dev/null 2>&1 || command -v curl >/dev/null 2>&1 || die "git (ou curl) est introuvable." "git (or curl) not found."
+  fi
+  if [ "$FETCH_METHOD" = upstream-clone ]; then
+    command -v git >/dev/null 2>&1 || die "git est introuvable." "git not found."
+  fi
   command -v python3 >/dev/null 2>&1 || die "python3 est introuvable." "python3 not found."
   command -v ansible-playbook >/dev/null 2>&1 || die "ansible-playbook est introuvable : installez le paquet ansible, ou relancez sans --skip-deps." \
                                                      "ansible-playbook not found: install the ansible package, or rerun without --skip-deps."
@@ -274,21 +424,11 @@ USAGE
 
   info "ansible-temple" "ansible-temple"
   mkdir -p "$(dirname "$SHARE")" "$BINDIR"
-  if [ -d "$SHARE/.git" ]; then
-    local current
-    current="$(git -C "$SHARE" remote get-url origin 2>/dev/null || true)"
-    if [ "$current" != "$REPO_URL" ]; then
-      die "$SHARE existe déjà avec un autre dépôt ($current). Déplacez-le ou supprimez-le, puis relancez." \
-          "$SHARE already exists with another repository ($current). Move or remove it, then rerun."
-    fi
-    run git -C "$SHARE" fetch --depth 1 origin "$REF"
-    run git -C "$SHARE" checkout --quiet --detach FETCH_HEAD
-  elif [ -e "$SHARE" ]; then
-    die "$SHARE existe déjà et n'est pas un dépôt git. Déplacez-le, puis relancez." \
-        "$SHARE already exists and is not a git repository. Move it, then rerun."
-  else
-    run git clone --depth 1 --branch "$REF" "$REPO_URL" "$SHARE"
-  fi
+  case "$FETCH_METHOD" in
+    local)      run install_from_dir "$VENDOR" ;;
+    ui-remote)  run install_from_ui_remote ;;
+    upstream-clone) install_from_upstream ;;
+  esac
   chmod +x "$SHARE/ansible-temple"
   run ln -sfn "$SHARE/ansible-temple" "$BINDIR/ansible-temple"
 
