@@ -47,18 +47,18 @@ with sync_playwright() as p:
     n_two = len(DATA["catalogs"]["two"]["playbooks"])
     check("default catalogue draws one point per playbook", pg.locator("#sky .star").count() == n_two, pg.locator("#sky .star").count())
     check("every point has an accessible name", all(pg.locator("#sky .star").nth(i).get_attribute("aria-label") for i in range(n_two)))
-    check("Qwen 3.5 9B is preselected", pg.inner_text(".pick-name") == "Qwen 3.5 9B")
+    check("Qwen 3.8 27B is preselected", pg.inner_text(".pick-name") == "Qwen 3.8 27B")
     sel = pg.locator('#sky .star[aria-pressed="true"]')
-    check("exactly one point is pressed (qwen)", sel.count() == 1 and sel.get_attribute("data-id") == "qwen-3-5-9b")
-    check("description comes from the catalogue", "Installe Ollama" in pg.inner_text(".pick-desc"))
-    check("command shows catalogue + id", run_cmd("two", "qwen-3-5-9b") in pg.inner_text("#cmd"))
+    check("exactly one point is pressed (qwen)", sel.count() == 1 and sel.get_attribute("data-id") == "qwen-3-8-27b")
+    check("description comes from the catalogue", "qwen3.8:27b" in pg.inner_text(".pick-desc") and "24 Go" in pg.inner_text(".pick-desc"))
+    check("command shows catalogue + id", run_cmd("two", "qwen-3-8-27b") in pg.inner_text("#cmd"))
     pg.click("#copy")
     pg.wait_for_timeout(200)
     clip = pg.evaluate("navigator.clipboard.readText()")
-    check("copy puts the install command in the clipboard", clip == run_cmd("two", "qwen-3-5-9b"), clip)
+    check("copy puts the install command in the clipboard", clip == run_cmd("two", "qwen-3-8-27b"), clip)
     check("copy confirmation tells to paste in the terminal", "terminal" in pg.inner_text("#copy"))
     check("hint mentions confirmation before sudo", "confirmation avant tout" in pg.inner_text(".hint"))
-    check("qwen.sh shortcut is shown for Qwen", f"{BASE}/qwen.sh" in pg.inner_text(".hint"))
+    check("qwen.sh shortcut is shown for Qwen 27B", f"{BASE}/qwen.sh" in pg.inner_text(".hint") and "24 Go" in pg.inner_text(".hint"))
 
     # click another point
     pg.click('#sky .star[data-id="redis"]')
@@ -99,8 +99,9 @@ with sync_playwright() as p:
     c.close()
 
     # ---- deep links
-    for query, name in (("?run=qwen-3-5-9b", "Qwen 3.5 9B"), ("?run=redis&catalog=two", "Redis Standalone"),
-                        ("?run=t4c-server-linux", "T4C Server Linux 1.72"), ("?run=nope", "Qwen 3.5 9B"),
+    for query, name in (("?run=qwen-3-8-27b", "Qwen 3.8 27B"), ("?run=qwen-3-5-9b", "Qwen 3.5 9B"),
+                        ("?run=redis&catalog=two", "Redis Standalone"),
+                        ("?run=t4c-server-linux", "T4C Server Linux 1.72"), ("?run=nope", "Qwen 3.8 27B"),
                         ("?run=redis&catalog=" + CATS["main"]["url"], "Redis Standalone")):
         c = b.new_context(locale="fr-FR"); pg = c.new_page(); pg.goto(URL + query)
         check(f"deep link {query} -> {name}", pg.inner_text(".pick-name") == name, pg.inner_text(".pick-name"))
@@ -115,7 +116,7 @@ with sync_playwright() as p:
     check("no-JS: both catalogues are listed", pg.locator(".plist").count() == 2)
     check("no-JS: every playbook is in the list", pg.locator(".plist .card").count() == sum(len(v["playbooks"]) for v in DATA["catalogs"].values()))
     check("no-JS: each card shows its command", pg.locator(".plist .card .cmd").first.is_visible())
-    check("no-JS: Qwen is shown with its command", run_cmd("two", "qwen-3-5-9b") in pg.inner_text("#cmd"))
+    check("no-JS: Qwen is shown with its command", run_cmd("two", "qwen-3-8-27b") in pg.inner_text("#cmd"))
     check("no-JS: JS-only controls are hidden", pg.locator("#sky").is_hidden() and pg.locator("#copy").is_hidden())
     c.close()
     b.close()

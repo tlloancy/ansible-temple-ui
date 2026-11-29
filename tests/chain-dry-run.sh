@@ -54,7 +54,7 @@ SRV=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do curl -fsS -o /dev/null "http://127.0.0.1:$PORT/qwen.sh" 2>/dev/null && break; sleep 0.3; done
 out="$(PATH="$PATHX" ANSIBLE_TEMPLE_INSTALL_URL="http://127.0.0.1:$PORT/install.sh" bash -c "curl -fsSL http://127.0.0.1:$PORT/qwen.sh | bash -s -- --dry-run --skip-deps" 2>&1)"; rc=$?
 kill "$SRV" 2>/dev/null
-[ $rc = 0 ] && echo "$out" | grep -q "ansible-temple $CATALOG_URL --run qwen-3-5-9b --yes"; check "curl qwen.sh | bash -s -- --dry-run prints the chained plan" $?
+[ $rc = 0 ] && echo "$out" | grep -q "ansible-temple $CATALOG_URL --run qwen-3-8-27b --yes"; check "curl qwen.sh | bash -s -- --dry-run prints the chained 27B plan" $?
 echo "$out" | grep -q "Dry-run: nothing was changed"; check "  ...and changes nothing" $?
 
 echo; echo "passed: $pass  failed: $fail"

@@ -21,4 +21,4 @@ CATALOGS = [
 ]
 
 # Pre-selected on the page, and the target of docs/qwen.sh.
-SHORTCUT = {"catalog": "two", "id": "qwen-3-5-9b"}
+SHORTCUT = {"catalog": "two", "id": "qwen-3-8-27b"}

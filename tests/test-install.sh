@@ -187,7 +187,7 @@ out="$(run_script debian --dry-run --with qwen)"; rc=$?
 [ $rc != 0 ]; check "the old --with option is gone" $?
 # the Qwen shortcut next to install.sh
 out="$(HOME="$TMP/home" LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 PATH="$TMP/stub:$SYSPATH" ANSIBLE_TEMPLE_OS_RELEASE="$TMP/os-debian" bash "$HERE/docs/qwen.sh" --dry-run 2>&1)"; rc=$?
-[ $rc = 0 ] && echo "$out" | grep -q "ansible-temple $CAT --run qwen-3-5-9b --yes"; check "docs/qwen.sh --dry-run runs qwen-3-5-9b from playbooks-two" $?
+[ $rc = 0 ] && echo "$out" | grep -q "ansible-temple $CAT --run qwen-3-8-27b --yes"; check "docs/qwen.sh --dry-run runs qwen-3-8-27b from playbooks-two" $?
 # the install.sh carries the configured base URL, no placeholder left
 grep -q "@[A-Z_]*@" "$HERE/docs/install.sh" "$HERE/docs/qwen.sh"; [ $? != 0 ]; check "no unreplaced @PLACEHOLDER@ in docs/*.sh" $?
 

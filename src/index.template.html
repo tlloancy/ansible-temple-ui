@@ -629,6 +629,9 @@ html:not(.js) .js-only{display:none !important}
       if (!show) return;
       n.appendChild(document.createTextNode(l === "fr" ? "Raccourci : " : "Shortcut: "));
       n.appendChild(el("code", "", "curl -fsSL " + CFG.base + "/qwen.sh | bash"));
+      n.appendChild(document.createTextNode(l === "fr"
+        ? " — Qwen 3.8 27B (18 Go ; il faut environ 24 Go de RAM et 20 Go de disque libre). Le 9B reste dans la constellation."
+        : " — Qwen 3.8 27B (18 GB; plan for about 24 GB of RAM and 20 GB of free disk). The 9B playbook stays in the constellation."));
     });
     document.querySelectorAll(".x-cat").forEach(function (n) { n.textContent = cat.url; });
     document.querySelectorAll(".x-id").forEach(function (n) { n.textContent = pb.id; });

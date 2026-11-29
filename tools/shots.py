@@ -10,12 +10,12 @@ SHOTS = ROOT / "shots"
 SHOTS.mkdir(exist_ok=True)
 
 SETS = [
-    # name, viewport, query, hover-id
-    ("desktop-fr-qwen", (1440, 900), "?run=qwen-3-5-9b&lang=fr", False),
-    ("desktop-fr-other", (1440, 900), "?run=redis&catalog=two&lang=fr", False),
+    # name, viewport, query, hover-id  (qwen = 27B shortcut; other = 9B still selectable)
+    ("desktop-fr-qwen", (1440, 900), "?run=qwen-3-8-27b&lang=fr", False),
+    ("desktop-fr-other", (1440, 900), "?run=qwen-3-5-9b&catalog=two&lang=fr", False),
     ("desktop-fr-main-catalog", (1440, 900), "?run=t4c-server-linux&catalog=main&lang=fr", False),
-    ("mobile-fr-qwen", (390, 844), "?run=qwen-3-5-9b&lang=fr", False),
-    ("mobile-fr-other", (390, 844), "?run=redis&catalog=two&lang=fr", False),
+    ("mobile-fr-qwen", (390, 844), "?run=qwen-3-8-27b&lang=fr", False),
+    ("mobile-fr-other", (390, 844), "?run=qwen-3-5-9b&catalog=two&lang=fr", False),
 ]
 
 with sync_playwright() as p:
@@ -32,7 +32,7 @@ with sync_playwright() as p:
     # og.png: 1200x630, EN, Qwen preselected
     c = b.new_context(viewport={"width": 1200, "height": 630}, device_scale_factor=1, locale="en-US")
     pg = c.new_page()
-    pg.goto(URL + "?run=qwen-3-5-9b&lang=en")
+    pg.goto(URL + "?run=qwen-3-8-27b&lang=en")
     pg.wait_for_timeout(500)
     pg.screenshot(path=str(ROOT / "docs" / "og.png"))
     b.close()

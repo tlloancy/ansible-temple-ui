@@ -14,7 +14,7 @@ curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- 
 
 `install.sh` affiche son plan, demande confirmation sur le terminal **avant tout `sudo`**, installe `python3`/`git`/`ansible` s'ils manquent, clone ansible-temple dans `~/.local/share/ansible-temple`, puis lance `ansible-temple URL --run ID --yes`. Variantes : `--dry-run` (plan seul), `-e KEY=VALUE` (option du playbook), `--no-run`, `--skip-deps`, `--uninstall`.
 
-Lien direct : `?run=qwen-3-5-9b` (ajouter `&catalog=two|main` si l'id existe dans les deux). Raccourci à la racine : `curl -fsSL https://tlloancy.github.io/ansible-temple-ui/qwen.sh | bash`.
+Lien direct : `?run=qwen-3-8-27b` (Qwen 3.8 27B, 18 Go ; il faut environ 24 Go de RAM et 20 Go de disque libre). Le 9B reste sélectionnable : `?run=qwen-3-5-9b`. Raccourci à la racine : `curl -fsSL https://tlloancy.github.io/ansible-temple-ui/qwen.sh | bash` (pointe sur le 27B).
 
 `--run` demande une version d'ansible-temple qui a les options `--run`, `-e`, `--dry-run`, `--yes` (voir `tests/fixtures/ansible-temple-cli-minimal.patch`). Sans elle, `install.sh` s'arrête avec un message clair après avoir installé l'outil.
 
