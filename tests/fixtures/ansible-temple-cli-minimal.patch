@@ -1,0 +1,340 @@
+diff --git a/README.md b/README.md
+index 8bf2f07..7d8fcd2 100644
+--- a/README.md
++++ b/README.md
+@@ -24,6 +24,13 @@ ansible-temple
+ ansible-temple https://github.com/example/catalogue
+ ```
+ 
++To deploy one service without the menu, name it with `--run`. The options come from the catalogue defaults; `-e KEY=VALUE` overrides one (repeatable). The plan is printed first and the program asks `Continue? [y/N]`; `--yes` skips that question (sudo may still ask for its password) and `--dry-run` runs `ansible-playbook --check` and changes nothing.
++
++```bash
++ansible-temple https://github.com/example/catalogue --run redis --dry-run
++ansible-temple https://github.com/example/catalogue --run redis -e redis_port=6380 --yes
++```
++
+ The last address is kept in `~/.config/ansible-temple/repository`. An address given on the command line is used for that run, and the saved address stays. The checkout is kept in `~/.cache/ansible-temple/catalog`.
+ 
+ A playbook sets `"remove": true` when it contains removal tasks. The service screen then shows Remove. Remove runs that playbook with the options on screen and `remove` set. Delete data sets `remove_data`; the playbook uses it for stored data. A successful deploy is written to `~/.local/state/ansible-temple/deployments.json`, and the next visit fills the options from that record. A successful remove drops the record.
+diff --git a/ansible-temple b/ansible-temple
+index 12b8bf3..51e9d87 100755
+--- a/ansible-temple
++++ b/ansible-temple
+@@ -748,9 +748,12 @@ def sudo_needs_password():
+     return completed.returncode != 0
+ 
+ 
+-def playbook_command(playbook, extra):
++def playbook_command(playbook, extra, check=False):
+     """ansible-playbook command."""
+-    return ["ansible-playbook", str(playbook), "-e", f"@{extra}"]
++    command = ["ansible-playbook", str(playbook), "-e", f"@{extra}"]
++    if check:
++        command.append("--check")
++    return command
+ 
+ 
+ def become_environment(env):
+@@ -780,7 +783,7 @@ def become_environment(env):
+     return env, directory
+ 
+ 
+-def run_playbook(root, service, answers):
++def run_playbook(root, service, answers, check=False, announce=True):
+     playbook = Path(root) / service["playbook"]
+     if shutil.which("ansible-playbook") is None:
+         raise Fail("ansible-playbook is missing. Install the ansible package.")
+@@ -795,12 +798,13 @@ def run_playbook(root, service, answers):
+         env = os.environ.copy()
+         if playbook_needs_root(playbook) and sudo_needs_password():
+             env, become_dir = become_environment(env)
+-        print(f"ansible-temple: {service['name']}")
+-        print(f"repository: {root}")
+-        print(f"playbook: {playbook}")
+-        print()
++        if announce:
++            print(f"ansible-temple: {service['name']}")
++            print(f"repository: {root}")
++            print(f"playbook: {playbook}")
++            print()
+         completed = subprocess.run(
+-            playbook_command(playbook, handle.name),
++            playbook_command(playbook, handle.name, check=check),
+             cwd=root,
+             env=env,
+         )
+@@ -993,6 +997,92 @@ def interact(repository, temporary=False):
+     return curses.wrapper(draw)
+ 
+ 
++def default_answers(service, extra=None):
++    """Fill catalogue option defaults, then apply KEY=VALUE overrides."""
++    options = service.get("options") or []
++    values = [as_text(option.get("default", "")) for option in options]
++    answers = encode(options, values)
++    for item in extra or []:
++        if "=" not in item:
++            raise Fail(f"invalid -e argument: {item} (expected key=value)")
++        key, raw = item.split("=", 1)
++        key = key.strip()
++        if not key:
++            raise Fail(f"invalid -e argument: {item}")
++        kind = "text"
++        for option in options:
++            if option_key(option) == key:
++                kind = option.get("type") or "text"
++                break
++        if kind == "number" and raw.strip():
++            try:
++                answers[key] = int(raw)
++                continue
++            except ValueError:
++                pass
++        if kind == "boolean":
++            answers[key] = is_yes(raw)
++        else:
++            answers[key] = raw
++    return answers
++
++
++def find_service(catalog, ident):
++    """Return the catalogue entry whose id is ident."""
++    for service in catalog:
++        if service["id"] == ident:
++            return service
++    known = ", ".join(item["id"] for item in catalog)
++    raise Fail(f"unknown service {ident!r}. Available: {known}")
++
++
++def confirm_run():
++    """Ask on the terminal. Raise Fail when the answer is not yes."""
++    stream = sys.stdin
++    close = False
++    if not stream.isatty():
++        try:
++            stream = open("/dev/tty", encoding="utf-8")
++            close = True
++        except OSError as exc:
++            raise Fail("no terminal to confirm on; rerun with --yes") from exc
++    try:
++        sys.stdout.write("Continue? [y/N] ")
++        sys.stdout.flush()
++        answer = stream.readline()
++    finally:
++        if close:
++            stream.close()
++    if not is_yes(answer or ""):
++        raise Fail("cancelled")
++
++
++def run_named_service(args):
++    """Clone the catalogue if needed and deploy one service without the menu."""
++    url = args.repository or remembered() or DEFAULT_REPO
++    root = fetch(url)
++    catalog = load_catalog(root)
++    service = find_service(catalog, args.run)
++    answers = default_answers(service, args.extra)
++    print(f"ansible-temple: {service['name']}")
++    print(f"repository: {root}")
++    print(f"playbook: {root / service['playbook']}")
++    print(f"service: {service['id']}")
++    for key, value in sorted(answers.items()):
++        print(f"  {key}={value}")
++    if args.dry_run:
++        print("dry-run: ansible-playbook --check")
++    if not args.yes and not args.dry_run:
++        confirm_run()
++    code = run_playbook(root, service, answers, check=args.dry_run, announce=False)
++    if code == 0 and not args.dry_run:
++        if answers.get("remove"):
++            forget_deployment(url, service["id"])
++        else:
++            remember_deployment(url, service, answers)
++    return code
++
++
+ def parse_args(argv):
+     parser = argparse.ArgumentParser(
+         prog="ansible-temple",
+@@ -1005,7 +1095,38 @@ def parse_args(argv):
+     )
+     parser.add_argument("--version", action="version", version=f"ansible-temple {__version__}")
+     parser.add_argument("--check-catalog", metavar="DIRECTORY", help=argparse.SUPPRESS)
+-    return parser.parse_args(argv[1:])
++    parser.add_argument(
++        "--run",
++        metavar="SERVICE",
++        help="deploy SERVICE from the catalogue without opening the menu",
++    )
++    parser.add_argument(
++        "-e",
++        "--extra",
++        action="append",
++        default=[],
++        metavar="KEY=VALUE",
++        help="set a playbook option; repeatable",
++    )
++    parser.add_argument(
++        "--dry-run",
++        action="store_true",
++        help="print the plan and run ansible-playbook --check; change nothing",
++    )
++    parser.add_argument(
++        "-y",
++        "--yes",
++        action="store_true",
++        help="do not ask for confirmation (sudo may still ask for a password)",
++    )
++    args = parser.parse_args(argv[1:])
++    if args.extra and not args.run:
++        parser.error("-e / --extra is only valid with --run")
++    if args.dry_run and not args.run:
++        parser.error("--dry-run is only valid with --run")
++    if args.yes and not args.run:
++        parser.error("--yes is only valid with --run")
++    return args
+ 
+ 
+ def main(argv):
+@@ -1017,6 +1138,12 @@ def main(argv):
+         for service in catalog:
+             print(f"{service['id']}\t{service['playbook']}")
+         return 0
++    if args.run:
++        try:
++            return run_named_service(args)
++        except Fail as exc:
++            print(f"ansible-temple: {exc}", file=sys.stderr)
++            return 2
+     try:
+         outcome = interact(args.repository, temporary=bool(args.repository))
+     except Fail as exc:
+diff --git a/man/ansible-temple.1 b/man/ansible-temple.1
+index 0cfc7f6..20de45f 100644
+--- a/man/ansible-temple.1
++++ b/man/ansible-temple.1
+@@ -4,6 +4,14 @@ ansible\-temple \- choose a service from a playbook catalogue and deploy it loca
+ .SH SYNOPSIS
+ .B ansible\-temple
+ .RI [ repository ]
++.br
++.B ansible\-temple
++.RI [ repository ]
++.BI \-\-run " service"
++.RB [ \-e
++.IR key=value ]...
++.RB [ \-\-dry\-run ]
++.RB [ \-\-yes ]
+ .SH DESCRIPTION
+ .B ansible\-temple
+ reads a Git repository that publishes an Ansible catalogue.
+@@ -49,6 +57,25 @@ The saved address stays.
+ .TP
+ .B \-\-version
+ Print the version and exit.
++.TP
++.B \-\-run \fISERVICE\fP
++Deploy
++.I SERVICE
++from the catalogue without opening the menu. Options come from the catalogue defaults.
++.TP
++.B \-e \fIKEY=VALUE\fP, \-\-extra \fIKEY=VALUE\fP
++Override a playbook option. Repeatable. Only valid with
++.BR \-\-run .
++.TP
++.B \-\-dry\-run
++Print the plan and run
++.B ansible\-playbook \-\-check .
++Only valid with
++.BR \-\-run .
++.TP
++.B \-y , \-\-yes
++Do not ask for confirmation. sudo may still ask for a password. Only valid with
++.BR \-\-run .
+ .SH FILES
+ .TP
+ .I ~/.config/ansible\-temple/repository
+diff --git a/tests/test_catalog.py b/tests/test_catalog.py
+index 9887347..cc58cc0 100644
+--- a/tests/test_catalog.py
++++ b/tests/test_catalog.py
+@@ -3,6 +3,7 @@ import importlib.machinery
+ import json
+ import shutil
+ import subprocess
++import sys
+ import tempfile
+ import unittest
+ from pathlib import Path
+@@ -102,6 +103,71 @@ class CatalogTest(unittest.TestCase):
+         )
+         self.assertEqual(args, ["sudo", "-A", "-H", "-u", "root", "/bin/sh", "-c", "true"])
+ 
++    def test_default_answers_and_overrides(self):
++        service = {
++            "id": "example",
++            "options": [
++                {"key": "model", "type": "text", "default": "small"},
++                {"key": "enabled", "type": "boolean", "default": False},
++            ],
++        }
++        answers = PROGRAM.default_answers(service)
++        self.assertEqual(answers["model"], "small")
++        self.assertFalse(answers["enabled"])
++        answers = PROGRAM.default_answers(service, ["model=large", "enabled=yes"])
++        self.assertEqual(answers["model"], "large")
++        self.assertTrue(answers["enabled"])
++        with self.assertRaises(PROGRAM.Fail):
++            PROGRAM.default_answers(service, ["not-a-pair"])
++
++    def test_find_service_and_parse_run(self):
++        catalog = PROGRAM.load_catalog(ROOT / "tests" / "fixture")
++        redis = PROGRAM.find_service(catalog, "redis")
++        self.assertEqual(redis["id"], "redis")
++        with self.assertRaises(PROGRAM.Fail):
++            PROGRAM.find_service(catalog, "qwen")
++        args = PROGRAM.parse_args([
++            "ansible-temple",
++            str(ROOT / "tests" / "fixture"),
++            "--run",
++            "redis",
++            "--dry-run",
++            "-e",
++            "redis_port=6380",
++        ])
++        self.assertEqual(args.run, "redis")
++        self.assertTrue(args.dry_run)
++        self.assertEqual(args.extra, ["redis_port=6380"])
++        answers = PROGRAM.default_answers(redis, args.extra)
++        self.assertEqual(answers["redis_port"], 6380)
++
++    def test_run_named_service_dry_run_on_fixture(self):
++        if shutil.which("ansible-playbook") is None:
++            self.skipTest("ansible-playbook is not on PATH")
++        args = PROGRAM.parse_args([
++            "ansible-temple",
++            str(ROOT / "tests" / "fixture"),
++            "--run",
++            "redis",
++            "--dry-run",
++            "--yes",
++        ])
++        self.assertEqual(PROGRAM.run_named_service(args), 0)
++
++    def test_run_requires_a_service_name(self):
++        for flags in (["--dry-run"], ["--yes"], ["-e", "a=b"]):
++            with self.assertRaises(SystemExit):
++                PROGRAM.parse_args(["ansible-temple"] + flags)
++
++    def test_unknown_service_is_refused_without_running_anything(self):
++        completed = subprocess.run(
++            [sys.executable, str(ROOT / "ansible-temple"), str(ROOT / "tests" / "fixture"),
++             "--run", "nope", "--yes"],
++            text=True, capture_output=True,
++        )
++        self.assertEqual(completed.returncode, 2)
++        self.assertIn("unknown service", completed.stderr)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

@@ -1,0 +1,46 @@
+# ansible-temple-ui
+
+Page statique qui transforme un catalogue de playbooks ([`wp-package-installator-playbooks`](https://github.com/elestranobaron/wp-package-installator-playbooks), [`-two`](https://github.com/tlloancy/wp-package-installator-playbooks-two)) en **constellation** : un point par playbook. On clique un point, on voit son nom et sa description, un gros bouton copie la commande à coller dans un terminal. Linux uniquement.
+
+Ce dépôt est **séparé** de [ansible-temple](https://github.com/elestranobaron/ansible-temple), qui reste un paquet Linux minimal. Ici : la page, `install.sh`, le raccourci `qwen.sh`.
+
+Page : <https://tlloancy.github.io/ansible-temple-ui/> (une fois GitHub Pages activé : branche `main`, dossier `/docs`).
+
+## Commande générée
+
+```bash
+curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog URL --run ID
+```
+
+`install.sh` affiche son plan, demande confirmation sur le terminal **avant tout `sudo`**, installe `python3`/`git`/`ansible` s'ils manquent, clone ansible-temple dans `~/.local/share/ansible-temple`, puis lance `ansible-temple URL --run ID --yes`. Variantes : `--dry-run` (plan seul), `-e KEY=VALUE` (option du playbook), `--no-run`, `--skip-deps`, `--uninstall`.
+
+Lien direct : `?run=qwen-3-5-9b` (ajouter `&catalog=two|main` si l'id existe dans les deux). Raccourci à la racine : `curl -fsSL https://tlloancy.github.io/ansible-temple-ui/qwen.sh | bash`.
+
+`--run` demande une version d'ansible-temple qui a les options `--run`, `-e`, `--dry-run`, `--yes` (voir `tests/fixtures/ansible-temple-cli-minimal.patch`). Sans elle, `install.sh` s'arrête avec un message clair après avoir installé l'outil.
+
+## Construire
+
+```bash
+python3 build.py              # clone les catalogues, écrit docs/ (index.html, install.sh, qwen.sh, playbooks.json)
+python3 build.py --offline    # réutilise docs/playbooks.json
+python3 build.py --local two=/chemin/vers/checkout
+```
+
+Pas d'appel à l'API GitHub à l'exécution : la liste est figée dans la page (et dans `docs/playbooks.json`) au moment du build. Les valeurs par défaut d'options qui ressemblent à des secrets (`pass`, `secret`, `token`, `key`, `mega`) ne sont pas publiées.
+
+**Passer sur le compte elestranobaron** : changer la seule ligne `BASE_URL` de `config.py`, puis `python3 build.py --offline`. Tous les liens (page, `install.sh`, `qwen.sh`, og) suivent ; `tests/base-url-switch.sh` le vérifie. Les catalogues proposés et le raccourci Qwen se règlent aussi dans `config.py`.
+
+`og.png` et les captures : `python3 tools/shots.py` (playwright + chrome).
+
+## Tests
+
+```bash
+tests/run-all.sh /chemin/vers/venv/bin   # dossier qui contient ansible-playbook (optionnel)
+```
+
+- `tests/test-install.sh` : `install.sh` (distributions, refus hors Linux, plan, `--catalog/--run/-e`, validation des arguments).
+- `tests/chain-dry-run.sh` : clone ansible-temple 19f6ce4, applique le patch CLI minimal, installe via `install.sh` dans un HOME jetable, puis `ansible-temple CATALOGUE --run qwen-3-5-9b --dry-run` (`ansible-playbook --check`).
+- `tests/page-test.py` : page avec et sans JavaScript, liens directs, clavier, presse-papiers.
+- `tests/base-url-switch.sh` : le changement de `BASE_URL`.
+
+Licence : à choisir pour ce dépôt (ansible-temple est GPL-3.0-or-later).

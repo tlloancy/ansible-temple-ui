@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="fr" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ansible-temple — choisis un playbook, colle une ligne</title>
+<meta name="description" content="Choisis un playbook parmi ceux d’un catalogue Ansible, copie la commande, colle-la dans ton terminal. Linux uniquement. Le script affiche son plan et demande ta confirmation avant tout sudo.">
+<meta name="theme-color" content="#110e0b">
+<meta property="og:title" content="ansible-temple — pick a playbook, paste one line">
+<meta property="og:description" content="Pick a playbook from an Ansible catalogue, copy the command, paste it in your terminal. Linux only. The script prints its plan and asks for confirmation before any sudo.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tlloancy.github.io/ansible-temple-ui/">
+<meta property="og:image" content="https://tlloancy.github.io/ansible-temple-ui/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='4' fill='%23110e0b'/%3E%3Cpath d='M5 18h14M7 18v-7h10v7M6 11h12L12 5 6 11Z' stroke='%23e0c070' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>document.documentElement.className="js"</script>
+<style>
+
+:root{
+  --bg:#110e0b;
+  --bg-alt:#181410;
+  --bg-deep:#0c0a08;
+  --panel:#1a1612;
+  --line:rgba(232,195,106,.18);
+  --line-strong:rgba(232,195,106,.4);
+  --gold:#e0c070;
+  --gold-2:#c9a44a;
+  --text:#f0ebe3;
+  --mut:#b6aea2;
+  --ok:#8fbf9a;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue","Noto Sans",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;background:var(--bg-deep)}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--gold);text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover{color:#f3dc98}
+code,kbd{font-family:var(--mono);font-size:.92em}
+code{color:#efe6d4}
+kbd{background:var(--bg-deep);border:1px solid var(--line-strong);border-radius:4px;padding:0 5px;font-size:.85em}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.wrap{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:0 28px}
+html[lang="fr"] [data-l="en"], html[lang="en"] [data-l="fr"]{display:none !important}
+
+.nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 0}
+.brand{display:flex;align-items:center;gap:10px;font:650 18px/1 var(--sans);letter-spacing:-.01em;color:var(--text);text-decoration:none}
+.brand svg{width:22px;height:22px;display:block}
+.nav-r{display:flex;align-items:center;gap:22px;font-size:14px}
+.nav-r a{color:var(--mut);text-decoration:none;font-weight:500}
+.nav-r a:hover{color:var(--text)}
+.lang{display:inline-flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;font:600 12px var(--sans);background:transparent}
+.lang button{all:unset;cursor:pointer;padding:5px 11px;color:var(--mut)}
+.lang button[aria-pressed="true"]{background:var(--gold);color:#1a140e}
+.lang button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+
+.hero{position:relative;overflow:hidden;background:
+  radial-gradient(ellipse 70% 80% at 6% 78%,rgba(224,168,70,.18),transparent 58%),
+  radial-gradient(ellipse 50% 45% at 78% 30%,rgba(201,164,74,.10),transparent 70%),
+  radial-gradient(ellipse 40% 35% at 40% 0%,rgba(40,32,22,.5),transparent 70%),
+  linear-gradient(180deg,#1c1712 0%,#16120e 55%,#110e0b 100%)}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:40%;z-index:2;pointer-events:none;
+  background:linear-gradient(180deg,rgba(17,14,11,0) 0%,rgba(17,14,11,.28) 42%,var(--bg) 100%)}
+.hero .grain{position:absolute;inset:0;pointer-events:none;z-index:1;opacity:.10;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size:240px 240px;mix-blend-mode:overlay}
+.hero .ember{position:absolute;left:-10%;bottom:-12%;width:78%;height:88%;pointer-events:none;z-index:1;
+  background:radial-gradient(ellipse at 28% 72%,rgba(224,168,70,.16),transparent 68%);
+  animation:ember 6.5s ease-in-out infinite}
+@keyframes ember{0%,100%{opacity:.72}40%{opacity:1}70%{opacity:.8}}
+.hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center;padding:12px 0 72px;position:relative;z-index:3}
+.hero>.wrap{position:relative;z-index:3}
+.art{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.art-spacer{pointer-events:none}
+.scene{position:absolute;inset:0 3% 0 0;width:100%;height:100%;max-width:none;aspect-ratio:auto;display:block;margin:0;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 8%,#000 82%,transparent 100%);
+  mask-image:linear-gradient(to bottom,transparent 0%,#000 8%,#000 82%,transparent 100%)}
+.hero-scrim{position:absolute;left:0;top:0;bottom:0;width:min(780px,68%);z-index:2;pointer-events:none;
+  background:linear-gradient(90deg,rgba(12,10,8,.78) 0%,rgba(12,10,8,.56) 46%,rgba(12,10,8,.22) 76%,transparent 100%)}
+.badge{display:inline-flex;align-items:center;gap:10px;font:600 11px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--gold);
+  border:1px solid var(--line-strong);border-radius:999px;padding:6px 12px;background:rgba(224,192,112,.06)}
+.badge small{font:500 12px var(--sans);letter-spacing:0;text-transform:none;color:var(--mut);border-left:1px solid var(--line-strong);padding-left:10px}
+h1{font:650 clamp(36px,4.8vw,56px)/1.12 var(--sans);letter-spacing:-.03em;margin:22px 0 18px;color:var(--text)}
+h1 em{font-style:normal;color:var(--gold)}
+.lead{font-size:19px;max-width:34em;color:var(--mut);margin:0 0 28px}
+.lead b{color:var(--text);font-weight:600}
+
+.term{background:#0c0a07;border:1px solid var(--line-strong);border-radius:8px;max-width:740px;overflow:hidden}
+.term-top{display:flex;align-items:center;gap:10px;padding:0 0 0 0;border-bottom:1px solid var(--line);background:#0c0a07;flex-wrap:wrap}
+.term-title{flex:none;font:700 13px/2.2 var(--mono);color:#e6c84a;padding:0 12px;letter-spacing:0;white-space:pre}
+.tabs{display:flex;gap:2px;margin-left:4px;flex-wrap:wrap;padding:6px 10px 6px 0}
+.tabs button{all:unset;cursor:pointer;font:500 12.5px var(--mono);color:#8e8a82;padding:4px 10px;border-radius:4px}
+.tabs button:hover{color:#e6c84a}
+.tabs button[aria-selected="true"]{background:#e6c84a;color:#0c0a07}
+.tabs button:focus-visible{outline:2px solid #e6c84a}
+.term-body{display:flex;align-items:flex-start;gap:14px;padding:16px 16px 16px 18px}
+.term pre{margin:0;flex:1;overflow-x:auto;font:500 15px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:#efe6d4}
+.term .ps{color:#e6c84a;user-select:none}
+.copy{all:unset;cursor:pointer;flex:none;background:var(--gold);color:#1a140e;font:650 13px var(--sans);padding:8px 16px;border-radius:8px}
+.copy:hover{background:#f3dc98}
+.copy:focus-visible{outline:2px solid #f3dc98;outline-offset:2px}
+.copy.done{background:#8fbf9a}
+.curses{font:500 12.5px/1.45 var(--mono);color:#e6c84a;padding:0 0 10px;background:#0c0a07}
+.curses-bar{font-weight:700;white-space:pre;padding:2px 0 2px 0;color:#e6c84a}
+.curses-dim{color:#9a958c;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.curses-blank{height:1.45em}
+.curses-row{white-space:pre;padding:0 2px;color:#e6c84a}
+.curses-on{background:#e8e8e8;color:#0c0a07}
+.curses-desc{margin-top:8px;padding:0 0 0 0}
+.curses-foot{margin-top:2px}
+.term-body[hidden],.curses[hidden]{display:none}
+.hint{font-size:15px;color:var(--mut);margin:16px 0 0;max-width:40em}
+.hint b{color:var(--text)}
+.cta-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.btn{display:inline-block;font-weight:600;font-size:14px;text-decoration:none;padding:8px 14px;border-radius:8px;color:var(--text);background:transparent;border:1px solid var(--line-strong)}
+.btn:hover{background:var(--gold);color:#1a140e;border-color:var(--gold)}
+
+section{position:relative;padding:80px 0 72px;background:var(--bg)}
+section.alt{background:var(--bg-alt);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+h2{font:650 clamp(26px,3.2vw,36px)/1.2 var(--sans);letter-spacing:-.025em;margin:0 0 12px;color:var(--text)}
+h3{color:var(--text)}
+.sub{font-size:18px;color:var(--mut);max-width:46em;margin:0 0 36px}
+.sub b{color:var(--text)}
+.kicker{font:650 12px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold-2);margin-bottom:10px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;counter-reset:s;list-style:none;padding:0;margin:0}
+.steps li{counter-increment:s;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px 20px 20px;position:relative}
+.steps li::before{content:counter(s);position:absolute;top:-12px;left:16px;background:var(--gold);color:#1a140e;font:650 13px var(--sans);width:24px;height:24px;border-radius:50%;display:grid;place-items:center}
+.steps h3{margin:6px 0 8px;font:650 17px var(--sans)}
+.steps p{margin:0;font-size:15px;color:var(--mut)}
+.note{margin-top:32px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--gold-2);border-radius:0 10px 10px 0;padding:16px 20px;max-width:60em;color:var(--mut)}
+.note b{color:var(--text)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:44px}
+.cols>div{min-width:0}
+.cat{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.card:hover{border-color:var(--line-strong)}
+.card h3{margin:0 0 4px;font:650 16px var(--sans)}
+.card .c{font:650 11px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--gold-2)}
+.card p{margin:6px 0 0;font-size:14.5px;color:var(--mut);line-height:1.45}
+.distros{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+.d{padding:18px 22px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.d.yes{border-color:rgba(143,191,154,.4)}
+.d.no{border-color:rgba(201,137,137,.35)}
+.d h3{margin:0 0 10px;font:650 16px var(--sans)}
+.d ul{margin:0;padding-left:20px;color:var(--mut)}
+.d li{margin-bottom:6px}
+.pill{display:inline-block;font:650 11px var(--sans);letter-spacing:.04em;padding:2px 8px;border-radius:999px;background:rgba(143,191,154,.18);color:var(--ok);vertical-align:middle;margin-left:6px}
+.pill.soft{background:rgba(240,235,227,.08);color:var(--mut)}
+.opts{width:100%;border-collapse:collapse;font-size:15px;margin-top:6px}
+.opts td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--mut)}
+.opts td:first-child{white-space:nowrap;font-family:var(--mono);font-weight:600;color:var(--gold)}
+.mini{background:#14110e;border:1px solid var(--line);border-radius:10px;padding:14px 16px;font:500 14px/1.6 var(--mono);margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#efe6d4;max-width:100%}
+.mini .ps{color:var(--gold)}.mini .cm{color:#8a8278}
+ul.paths{list-style:none;padding:0;margin:0 0 6px;font-family:var(--mono);font-size:14.5px;color:#efe6d4}
+ul.paths li{padding:6px 0;border-bottom:1px solid var(--line)}
+ul.paths span{font-family:var(--sans);color:var(--mut);font-size:14.5px}
+section p{color:var(--mut)}
+footer{background:var(--bg-deep);color:var(--mut);padding:36px 0;font-size:14px;border-top:1px solid var(--line)}
+footer a{color:var(--gold)}
+.foot{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
+
+@media (max-width:980px){
+  .hero-grid{grid-template-columns:1fr;gap:28px}
+  .art-spacer{display:none}
+  .hero-scrim{width:100%;
+    background:linear-gradient(180deg,rgba(12,10,8,.7) 0%,rgba(12,10,8,.58) 48%,rgba(12,10,8,.28) 82%,transparent 100%)}
+  .scene{inset:auto 0 auto auto;top:0;right:0;width:209.0909%;height:auto;aspect-ratio:920 / 400;max-width:none;margin:0;
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 6%,#000 78%,transparent 100%);
+    mask-image:linear-gradient(to bottom,transparent 0%,#000 6%,#000 78%,transparent 100%)}
+  .steps{grid-template-columns:repeat(2,1fr);row-gap:28px}
+  .cat{grid-template-columns:repeat(2,1fr)}
+  .cols,.distros{grid-template-columns:1fr}
+}
+@media (max-width:600px){
+  body{font-size:16px}
+  .wrap{padding:0 20px}
+  .nav-r a.hide-s{display:none}
+  .badge small{display:none}
+  h1{font-size:34px}
+  .lead{font-size:17px}
+  .term-body{flex-direction:column;gap:12px}
+  .copy{align-self:stretch;text-align:center}
+  .steps,.cat{grid-template-columns:1fr}
+  section{padding:60px 0 52px}
+  .opts td:first-child{white-space:normal}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none !important;scroll-behavior:auto !important}
+  .hero .ember{animation:none;opacity:.85}
+}
+
+
+
+/* ---- playbook picker ---- */
+h1{font-size:clamp(34px,4.1vw,50px);margin:18px 0 12px}
+.lead{font-size:17px;margin-bottom:18px}
+.hero-grid{padding-bottom:56px}
+@media (min-width:601px){.hero-grid{padding-left:28px;padding-right:28px}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html:not(.js) .js-only{display:none !important}
+.js .nojs-only{display:none}
+.catsel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px;font-size:13px;color:var(--mut)}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;font:600 12px var(--sans)}
+.seg button{all:unset;cursor:pointer;padding:6px 11px;color:var(--mut)}
+.seg button+button{border-left:1px solid var(--line-strong)}
+.seg button:hover{color:var(--text)}
+.seg button[aria-pressed="true"]{background:var(--gold);color:#1a140e}
+.seg button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.pick{margin:0 0 16px;max-width:740px}
+.pick-cat{font:650 11px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--gold-2)}
+.pick-name{font:650 28px/1.2 var(--sans);letter-spacing:-.02em;margin:4px 0 6px;color:var(--text)}
+.pick-desc{margin:0 0 8px;color:var(--mut);font-size:15.5px;line-height:1.5;max-width:42em}
+.pick-meta{font:500 13px/1.5 var(--mono);color:#9a958c;margin:0;overflow-wrap:anywhere}
+.copy.big{font-size:16px;padding:13px 24px;white-space:nowrap}
+.paste{margin:10px 0 0;font-size:15px;color:var(--text)}
+.term-body.col{flex-direction:column;align-items:stretch}
+.term-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.hint a{white-space:nowrap}
+
+.sky{position:relative;z-index:3;min-height:420px}
+.sky-cap{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12.5px;color:#9a958c;pointer-events:none}
+.star{all:unset;position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;cursor:pointer;display:grid;place-items:center;border-radius:50%}
+.star::before{content:"";display:block;width:7px;height:7px;border-radius:50%;background:#f3dc98;opacity:.85;
+  box-shadow:0 0 9px 2px rgba(243,220,152,.55);transition:transform .15s,opacity .15s,box-shadow .15s}
+.star:hover::before,.star:focus-visible::before{opacity:1;transform:scale(1.5)}
+.star[aria-pressed="true"]::before{opacity:1;transform:scale(1.8);background:#fff3c8;box-shadow:0 0 16px 5px rgba(243,220,152,.65)}
+.star:focus-visible{outline:2px solid var(--gold);outline-offset:0}
+.star .lbl{position:absolute;top:calc(50% + 11px);left:50%;transform:translateX(-50%);white-space:nowrap;font:600 12.5px var(--sans);color:var(--text);
+  text-shadow:0 1px 6px #000,0 0 3px #000;opacity:0;pointer-events:none;transition:opacity .15s}
+.star.right .lbl{left:auto;right:50%;transform:none;text-align:right;margin-right:-4px}
+.star.left .lbl{left:50%;transform:none;margin-left:-4px}
+.star:hover .lbl,.star:focus-visible .lbl,.star[aria-pressed="true"] .lbl{opacity:1}
+.links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.links line{stroke:rgba(243,220,152,.14);stroke-width:.8}
+
+.plist{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.plist .card{height:100%;display:flex;flex-direction:column}
+.plist .card[aria-current="true"]{border-color:var(--gold)}
+.plist .card a.name{color:var(--text);text-decoration:none}
+.plist .card a.name:hover{color:var(--gold)}
+.plist .card .cmd{margin:8px 0 0;font:500 12.5px/1.5 var(--mono);color:#efe6d4;background:#14110e;border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow-wrap:anywhere;white-space:pre-wrap}
+.js .plist .card .cmd{display:none}
+.plist .card .opts-line{margin-top:auto;padding-top:8px;font:500 12px var(--mono);color:#9a958c}
+.cathead{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin:28px 0 14px}
+.cathead:first-of-type{margin-top:0}
+.cathead h3{margin:0;font:650 18px var(--sans)}
+.cathead a,.cathead span{font:500 13px var(--mono);color:var(--mut)}
+.stamp{margin-top:18px;font:500 12.5px var(--mono);color:#9a958c}
+@media (max-width:980px){
+  .sky{min-height:230px;order:-1}
+  .plist{grid-template-columns:repeat(2,1fr)}
+  .term-actions{flex-direction:column;align-items:stretch}
+}
+@media (max-width:600px){
+  .plist{grid-template-columns:1fr}
+  .copy.big{width:100%;text-align:center}
+  .pick-name{font-size:24px}
+}
+[hidden]{display:none !important}
+
+</style>
+</head>
+<body>
+<div class="hero" id="top">
+  <div class="grain" aria-hidden="true"></div>
+  <div class="ember" aria-hidden="true"></div>
+  <div class="art"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-480 0 920 400" preserveAspectRatio="xMaxYMid meet" fill="none" role="img" aria-label="Une salle de pierre aux incrustations d’or" class="scene">
+  <defs>
+    <linearGradient id="hallWash" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f3dc98" stop-opacity=".55"/>
+      <stop offset="45%" stop-color="#e0c070" stop-opacity=".35"/>
+      <stop offset="100%" stop-color="#c9a44a" stop-opacity=".18"/>
+    </linearGradient>
+    <linearGradient id="hallFloor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e8c36a" stop-opacity=".25"/>
+      <stop offset="100%" stop-color="#e8c36a" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="stoneWall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3a3126"/>
+      <stop offset="100%" stop-color="#1c1712"/>
+    </linearGradient>
+    <linearGradient id="stoneSide" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2e261e"/>
+      <stop offset="100%" stop-color="#1a1510"/>
+    </linearGradient>
+    <linearGradient id="stoneSideR" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0%" stop-color="#2a231c"/>
+      <stop offset="100%" stop-color="#181410"/>
+    </linearGradient>
+    <linearGradient id="floorG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4a3c28"/>
+      <stop offset="45%" stop-color="#2a221a"/>
+      <stop offset="100%" stop-color="#16120e" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ceilG" gradientUnits="userSpaceOnUse" x1="0" y1="40" x2="0" y2="86">
+      <stop offset="0%" stop-color="#2a231c"/>
+      <stop offset="45%" stop-color="#2a231c"/>
+      <stop offset="100%" stop-color="#2a231c" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="goldBand" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f3dc98"/>
+      <stop offset="50%" stop-color="#e0c070"/>
+      <stop offset="100%" stop-color="#b8862e"/>
+    </linearGradient>
+    <linearGradient id="pillar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4a3f32"/>
+      <stop offset="35%" stop-color="#c4a06a"/>
+      <stop offset="100%" stop-color="#2a231c"/>
+    </linearGradient>
+    <linearGradient id="edgeFade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="400">
+      <stop offset="0%" stop-color="#fff"/>
+      <stop offset="58%" stop-color="#fff"/>
+      <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="blend" maskUnits="userSpaceOnUse" x="-480" y="0" width="920" height="400">
+      <rect x="-480" width="920" height="400" fill="url(#edgeFade)"/>
+    </mask>
+  </defs>
+
+  <g mask="url(#blend)">
+    <!-- room fill, warm, we are inside -->
+    <rect x="-480" width="920" height="400" fill="#1a1510"/>
+
+    <!-- back wall -->
+    <path d="M86 86 H354 V268 H86 Z" fill="url(#stoneWall)"/>
+
+
+    <!-- side walls, shallow perspective — a room, not a corridor -->
+    <path d="M-480 0 L86 0 L86 268 L-480 400 Z" fill="url(#stoneSide)"/>
+    <path d="M440 0 L354 86 L354 268 L440 400 Z" fill="url(#stoneSideR)"/>
+
+    <!-- ceiling beam / soffit, shallow, left edge softened -->
+    <path d="M-480 40 H400 L354 86 H-480 Z" fill="url(#ceilG)"/>
+    <path d="M-480 40 H400 L390 52 H-480 Z" fill="#3d3428"/>
+    <!-- thin gold inlay under the soffit -->
+    <path d="M90 86 H350" stroke="#e0c070" stroke-width="1.6" opacity=".85"/>
+
+    <!-- floor of the chamber, opening toward us -->
+    <path d="M86 268 H354 L440 400 H-480 Z" fill="url(#floorG)"/>
+    <!-- a quiet gold threshold line -->
+    <path d="M168 268 H272" stroke="#e0c070" stroke-width="1.2" opacity=".4"/>
+
+    <!-- arched doorway, wide, filled with the next room's gold light -->
+    <path d="M168 268 V200 C168 160 188 138 220 138 C252 138 272 160 272 200 V268 Z" fill="#2a1e10"/>
+    <path d="M176 268 V202 C176 168 194 148 220 148 C246 148 264 168 264 202 V268 Z" fill="url(#hallWash)"/>
+    <!-- a hint of the next hall's floor, not a disc -->
+    <path d="M186 250 C200 242 240 242 254 250 L254 268 L186 268 Z" fill="url(#hallFloor)"/>
+    <!-- gold leaf around the arch -->
+    <path d="M168 268 V200 C168 160 188 138 220 138 C252 138 272 160 272 200 V268"
+          stroke="#e0c070" stroke-width="2" opacity=".9" fill="none"/>
+    <path d="M168 268 H272" stroke="#c9a44a" stroke-width="2"/>
+
+    <!-- two pillars, gold bands -->
+    <g>
+      <rect x="58" y="100" width="28" height="200" fill="url(#pillar)"/>
+      <rect x="54" y="96" width="36" height="12" fill="url(#goldBand)"/>
+      <rect x="54" y="292" width="36" height="14" fill="url(#goldBand)"/>
+      <rect x="58" y="168" width="28" height="7" fill="url(#goldBand)"/>
+
+      <rect x="354" y="100" width="28" height="200" fill="url(#pillar)"/>
+      <rect x="350" y="96" width="36" height="12" fill="url(#goldBand)"/>
+      <rect x="350" y="292" width="36" height="14" fill="url(#goldBand)"/>
+      <rect x="354" y="168" width="28" height="7" fill="url(#goldBand)"/>
+    </g>
+  </g>
+</svg>
+</div>
+  <div class="hero-scrim" aria-hidden="true"></div>
+  <header class="wrap">
+    <nav class="nav" aria-label="principal">
+      <a class="brand" href="#top" aria-label="ansible-temple">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
+  <path d="M4 19.5h16" stroke="#e0c070" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M6 19v-8h12v8" stroke="#e0c070" stroke-width="1.4"/>
+  <path d="M5 11h14L12 4 5 11Z" stroke="#e0c070" stroke-width="1.4" stroke-linejoin="round"/>
+</svg>
+        ansible-temple
+      </a>
+      <div class="nav-r">
+        <a class="hide-s" href="#confiance"><span data-l="fr">Lire avant de lancer</span><span data-l="en">Read before running</span></a>
+        <a class="hide-s" href="https://github.com/elestranobaron/ansible-temple">GitHub</a>
+        <div class="lang" role="group" aria-label="Langue / Language">
+          <button type="button" data-set="fr" aria-pressed="true">FR</button>
+          <button type="button" data-set="en" aria-pressed="false">EN</button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div class="wrap hero-grid">
+    <div>
+      <div class="badge">Linux only
+        <small><span data-l="fr">Pas de macOS, pas de Windows</span><span data-l="en">No macOS, no Windows</span></small></div>
+      <h1>
+        <span data-l="fr">Choisis un playbook.<br>Colle une ligne.<br><em>Ton serveur.</em></span>
+        <span data-l="en">Pick a playbook.<br>Paste one line.<br><em>Your server.</em></span>
+      </h1>
+      <p class="lead">
+        <span data-l="fr">Un navigateur n’a pas le droit de lancer un programme sur ton PC, et c’est tant mieux. Choisis un point de la constellation, copie la commande, <b>colle-la dans ton terminal</b> : <b>ansible-temple</b> s’installe puis lance ce playbook.</span>
+        <span data-l="en">A browser is not allowed to run programs on your PC, and that’s a good thing. Pick a point in the constellation, copy the command, <b>paste it in your terminal</b>: <b>ansible-temple</b> installs itself then runs that playbook.</span>
+      </p>
+      <div class="catsel js-only" id="catsel">
+        <span><span data-l="fr">Catalogue :</span><span data-l="en">Catalogue:</span></span>
+        <div class="seg" role="group" aria-label="Catalogue"><button type="button" data-key="two" aria-pressed="true">tlloancy · playbooks-two</button><button type="button" data-key="main" aria-pressed="false">elestranobaron · playbooks</button></div>
+      </div>
+      <div class="pick" id="pick" aria-live="polite"><div class="pick-cat">AI · tlloancy · playbooks-two</div><h2 class="pick-name">Qwen 3.5 9B</h2><p class="pick-desc">Installe Ollama et télécharge qwen3.5:9b. Docker décoché : sur la machine. Docker coché : dans un conteneur. Le retrait enlève le service. Les modèles partent si on le demande.</p><p class="pick-meta">options : model=qwen3.5:9b  use_docker=False</p></div>
+      <div class="term" id="term">
+        <div class="term-top">
+          <div class="term-title"> ansible-temple</div>
+          <div class="tabs js-only" role="tablist" aria-label="Commande / Command">
+            <button role="tab" aria-selected="true" data-cmd="run"><span data-l="fr">installer</span><span data-l="en">install</span></button>
+            <button role="tab" aria-selected="false" data-cmd="dry">dry-run</button>
+            <button role="tab" aria-selected="false" data-cmd="read"><span data-l="fr">lire d’abord</span><span data-l="en">read first</span></button>
+            <button role="tab" aria-selected="false" data-cmd="have"><span data-l="fr">déjà installé</span><span data-l="en">already installed</span></button>
+          </div>
+        </div>
+        <div class="term-body col" id="term-cmd">
+          <pre><code id="cmd"><span class="ps">$ </span>curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/tlloancy/wp-package-installator-playbooks-two --run qwen-3-5-9b</code></pre>
+          <div class="term-actions js-only">
+            <button class="copy big" id="copy" type="button" aria-live="polite"><span data-l="fr">Copier la commande</span><span data-l="en">Copy the command</span></button>
+            <span class="paste"><span data-l="fr">colle-la dans ton terminal</span><span data-l="en">paste it in your terminal</span></span>
+          </div>
+        </div>
+      </div>
+      <p class="hint">
+        <span data-l="fr"><b>Rien n’est caché :</b> le script affiche son plan, demande ta confirmation avant tout <code>sudo</code>, et montre chaque commande avant de la lancer. Il n’installe que ce qui manque. <span id="shortcut-fr" class="js-only"></span></span>
+        <span data-l="en"><b>Nothing is hidden:</b> the script prints its plan, asks for your confirmation before any <code>sudo</code>, and shows every command before running it. It only installs what is missing. <span id="shortcut-en" class="js-only"></span></span>
+      </p>
+    </div>
+    <div class="sky js-only" id="sky" role="group" aria-label="Constellation des playbooks">
+      <p class="sky-cap"><span data-l="fr">Chaque point est un playbook du catalogue</span><span data-l="en">Each point is a playbook of the catalogue</span></p>
+    </div>
+  </div>
+</div>
+
+<main>
+<section id="playbooks">
+  <div class="wrap">
+    <div class="kicker"><span data-l="fr">Les playbooks</span><span data-l="en">The playbooks</span></div>
+    <h2><span data-l="fr">La liste, sans la constellation</span><span data-l="en">The list, without the constellation</span></h2>
+    <p class="sub">
+      <span data-l="fr">Même contenu que les points du ciel, au clavier ou sans JavaScript. Descriptions et options viennent du catalogue ; la liste est générée à la construction du site.</span>
+      <span data-l="en">Same content as the points in the sky, by keyboard or without JavaScript. Descriptions and options come from the catalogue; the list is generated when the site is built.</span>
+    </p>
+<div data-catalog="two"><div class="cathead"><h3>tlloancy · playbooks-two</h3><a href="https://github.com/tlloancy/wp-package-installator-playbooks-two">tlloancy/wp-package-installator-playbooks-two</a><span>6 playbooks</span></div><ul class="plist"><li><div class="card" data-id="redis-cluster"><div class="c">Database</div><h3><a class="name" href="?run=redis-cluster&amp;catalog=two">Redis Cluster</a></h3><p>Cluster Redis haute disponibilité (3 maîtres, 3 esclaves).</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/tlloancy/wp-package-installator-playbooks-two --run redis-cluster</code><div class="opts-line">start_port=7000</div></div></li><li><div class="card" data-id="mariadb"><div class="c">Database</div><h3><a class="name" href="?run=mariadb&amp;catalog=two">MariaDB Server</a></h3><p>Base de données SQL relationnelle.</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/tlloancy/wp-package-installator-playbooks-two --run mariadb</code><div class="opts-line">db_root_password  db_port=3306</div></div></li><li><div class="card" data-id="dummy-check"><div class="c">Maintenance</div><h3><a class="name" href="?run=dummy-check&amp;catalog=two">Dummy Healthcheck</a></h3><p>Playbook de test ultra-léger pour vérifier la liaison Ansible.</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/tlloancy/wp-package-installator-playbooks-two --run dummy-check</code></div></li><li><div class="card" data-id="redis"><div class="c">Database</div><h3><a class="name" href="?run=redis&amp;catalog=two">Redis Standalone</a></h3><p>Instance Redis simple pour le cache ou les files d&#x27;attente.</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/tlloancy/wp-package-installator-playbooks-two --run redis</code><div class="opts-line">redis_port=6379</div></div></li><li><div class="card" data-id="qwen-3-5-9b"><div class="c">AI</div><h3><a class="name" href="?run=qwen-3-5-9b&amp;catalog=two">Qwen 3.5 9B</a></h3><p>Installe Ollama et télécharge qwen3.5:9b. Docker décoché : sur la machine. Docker coché : dans un conteneur. Le retrait enlève le service. Les modèles partent si on le demande.</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/tlloancy/wp-package-installator-playbooks-two --run qwen-3-5-9b</code><div class="opts-line">model=qwen3.5:9b  use_docker=False</div></div></li><li><div class="card" data-id="coturn"><div class="c">Communication</div><h3><a class="name" href="?run=coturn&amp;catalog=two">Coturn (relais TURN partagé)</a></h3><p>Relais TURN/STUN 4.18 en Docker (réseau host), identifiants éphémères, pairs privés interdits. Debian et Ubuntu.</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/tlloancy/wp-package-installator-playbooks-two --run coturn</code><div class="opts-line">coturn_realm  coturn_secrets  coturn_public_ip  coturn_external_ip  coturn_min_port=49160  coturn_max_port=49999  …</div></div></li></ul></div>
+<div data-catalog="main"><div class="cathead"><h3>elestranobaron · playbooks</h3><a href="https://github.com/elestranobaron/wp-package-installator-playbooks">elestranobaron/wp-package-installator-playbooks</a><span>8 playbooks</span></div><ul class="plist"><li><div class="card" data-id="t4c-server-linux"><div class="c">Games</div><h3><a class="name" href="?run=t4c-server-linux&amp;catalog=main">T4C Server Linux 1.72</a></h3><p>Clone la dernière release de t4c-server-linux, injecte les assets Vircom MEGA dans docker/runtime/, puis lance docker compose (Dockerfile du repo + MariaDB). Fonctionne sur toute distro Linux avec Docker.</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/elestranobaron/wp-package-installator-playbooks --run t4c-server-linux</code><div class="opts-line">deploy_dir=/opt/t4c-server  github_repo=elestranobaron/t4c-server-linux  release_tag  t4c_assets_dir=/opt/t4c-assets/serveur/runtime  mega_server_url  t4c_udp_port=11677  …</div></div></li><li><div class="card" data-id="t4c-client-linux"><div class="c">Games</div><h3><a class="name" href="?run=t4c-client-linux&amp;catalog=main">T4C Client 1.72 (Linux)</a></h3><p>Client The 4th Coming 1.72 (SDL) : clone t4c-client-linux, récupère les assets depuis Mega, compile et installe proprement dans ~/.local (launcher + entrée de menu).</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/elestranobaron/wp-package-installator-playbooks --run t4c-client-linux</code><div class="opts-line">t4c_mega_url  t4c_assets_sha256  t4c_server_host=127.0.0.1  t4c_server_port=11677  t4c_repo_version=main</div></div></li><li><div class="card" data-id="redis"><div class="c">Database</div><h3><a class="name" href="?run=redis&amp;catalog=main">Redis Standalone</a></h3><p>Instance Redis simple pour le cache ou les files d&#x27;attente.</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/elestranobaron/wp-package-installator-playbooks --run redis</code><div class="opts-line">redis_port=6379</div></div></li><li><div class="card" data-id="dummy-check"><div class="c">Maintenance</div><h3><a class="name" href="?run=dummy-check&amp;catalog=main">Dummy Healthcheck</a></h3><p>Playbook de test ultra-léger pour vérifier la liaison Ansible.</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/elestranobaron/wp-package-installator-playbooks --run dummy-check</code></div></li><li><div class="card" data-id="p2p-sport-env"><div class="c">Dev</div><h3><a class="name" href="?run=p2p-sport-env&amp;catalog=main">P2P Sport — Environnement de développement</a></h3><p>Prépare une machine Debian pour le développement du réseau social sport décentralisé : Node.js 20, ffmpeg, Docker, Docker Compose, et clone les 3 repos (core-p2p, sport-lexicon, sport-app).</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/elestranobaron/wp-package-installator-playbooks --run p2p-sport-env</code><div class="opts-line">github_user=tlloancy  install_dir=/opt/p2p-sport</div></div></li><li><div class="card" data-id="mariadb"><div class="c">Database</div><h3><a class="name" href="?run=mariadb&amp;catalog=main">MariaDB Server</a></h3><p>Base de données SQL relationnelle.</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/elestranobaron/wp-package-installator-playbooks --run mariadb</code><div class="opts-line">db_root_password  db_port=3306</div></div></li><li><div class="card" data-id="redis-cluster"><div class="c">Database</div><h3><a class="name" href="?run=redis-cluster&amp;catalog=main">Redis Cluster</a></h3><p>Cluster Redis haute disponibilité (3 maîtres, 3 esclaves).</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/elestranobaron/wp-package-installator-playbooks --run redis-cluster</code><div class="opts-line">start_port=7000</div></div></li><li><div class="card" data-id="radio42-server"><div class="c">Media</div><h3><a class="name" href="?run=radio42-server&amp;catalog=main">Radio 42 Server</a></h3><p>Déploie un serveur de diffusion radio complet via Docker : MPD (lecteur), Icecast2 (streaming), Liquidsoap (mixage/live) et une API REST de contrôle pour le plugin WordPress Radio Control Center. Zéro pollution de l&#x27;hôte.</p><code class="cmd">curl -fsSL https://tlloancy.github.io/ansible-temple-ui/install.sh | bash -s -- --catalog https://github.com/elestranobaron/wp-package-installator-playbooks --run radio42-server</code><div class="opts-line">stream_name=Ma Radio 42  stream_description=Powered by Radio 42  icecast_port=8000  api_port=5000  live_harbor_port=8005  icecast_source_password  …</div></div></li></ul></div>
+    <p class="stamp"><span data-l="fr">Liste générée le </span><span data-l="en">List generated on </span>2026-11-29 01:38 UTC — tlloancy/wp-package-installator-playbooks-two@da7cf28 · elestranobaron/wp-package-installator-playbooks@d95a0b9</p>
+  </div>
+</section>
+
+<section class="alt" id="confiance">
+  <div class="wrap">
+    <div class="kicker"><span data-l="fr">Confiance</span><span data-l="en">Trust</span></div>
+    <h2><span data-l="fr">Lis le script avant de le lancer</span><span data-l="en">Read the script before you run it</span></h2>
+    <p class="sub"><span data-l="fr"><code>curl | bash</code> demande de la confiance, alors voici comment ne pas en avoir besoin.</span><span data-l="en"><code>curl | bash</code> asks for trust, so here is how not to need any.</span></p>
+    <div class="cols">
+      <div>
+        <h3><span data-l="fr">Vérifier d’abord</span><span data-l="en">Check first</span></h3>
+        <div class="mini"><span class="cm"># <span data-l="fr">télécharger, lire, voir le plan sans rien changer</span><span data-l="en">download, read, see the plan without changing anything</span></span>
+<span class="ps">$ </span>curl -fsSLO https://tlloancy.github.io/ansible-temple-ui/install.sh
+<span class="ps">$ </span>less install.sh
+<span class="ps">$ </span>bash install.sh --dry-run --catalog <span class="x-cat">URL</span> --run <span class="x-id">ID</span></div>
+        <p><span data-l="fr">Le script affiche son plan (paquets, clone, lien, playbook), puis te demande confirmation sur le terminal. Sans terminal, il refuse de continuer sans <code>--yes</code>.</span><span data-l="en">The script prints its plan (packages, clone, link, playbook), then asks you to confirm on the terminal. Without a terminal it refuses to go on unless you pass <code>--yes</code>.</span></p>
+      </div>
+      <div>
+        <h3><span data-l="fr">Ce qu’il touche</span><span data-l="en">What it touches</span></h3>
+        <ul class="paths">
+          <li>~/.local/share/ansible-temple <span><span data-l="fr">le clone de l’outil</span><span data-l="en">the tool’s clone</span></span></li>
+          <li>~/.local/bin/ansible-temple <span><span data-l="fr">un lien</span><span data-l="en">a symlink</span></span></li>
+          <li>~/.cache/ansible-temple <span><span data-l="fr">le catalogue</span><span data-l="en">the catalogue</span></span></li>
+        </ul>
+        <p><span data-l="fr">Plus <code>python3</code>, <code>git</code> et <code>ansible</code> s’ils manquent (via <code>sudo</code>, commande affichée), et ce que le playbook choisi installe : lis-le dans le catalogue avant. Retrait de l’outil : <code>install.sh --uninstall</code>.</span><span data-l="en">Plus <code>python3</code>, <code>git</code> and <code>ansible</code> if missing (via <code>sudo</code>, command shown), and whatever the chosen playbook installs: read it in the catalogue first. Remove the tool: <code>install.sh --uninstall</code>.</span></p>
+      </div>
+    </div>
+    <div class="note">
+      <span data-l="fr"><b>Linux uniquement.</b> Debian, Ubuntu, Mint, Fedora, Arch, openSUSE. macOS, Windows et BSD sont refusés ; les systèmes immuables (ostree) demandent d’installer python3, git et ansible soi-même, puis <code>--skip-deps</code>.</span>
+      <span data-l="en"><b>Linux only.</b> Debian, Ubuntu, Mint, Fedora, Arch, openSUSE. macOS, Windows and BSD are refused; immutable systems (ostree) need python3, git and ansible installed by hand, then <code>--skip-deps</code>.</span>
+    </div>
+  </div>
+</section>
+
+<section id="projet">
+  <div class="wrap">
+    <div class="kicker"><span data-l="fr">Le projet</span><span data-l="en">The project</span></div>
+    <h2><span data-l="fr">Un outil minimal, une page à part</span><span data-l="en">A minimal tool, a separate page</span></h2>
+    <p class="sub">
+      <span data-l="fr">ansible-temple reste un petit paquet Linux, sous licence GPL-3.0-or-later, proposé à Debian (<a href="https://bugs.debian.org/1149577">ITP #1149577</a>) : il n’y est pas encore. Cette page n’en fait pas partie. Elle liste les playbooks d’un catalogue et fabrique la commande ; tu peux pointer l’outil vers ton propre dépôt : <code>ansible-temple https://github.com/toi/ton-catalogue</code>.</span>
+      <span data-l="en">ansible-temple stays a small Linux package, licensed GPL-3.0-or-later, proposed to Debian (<a href="https://bugs.debian.org/1149577">ITP #1149577</a>); it is not there yet. This page is not part of it. It lists a catalogue’s playbooks and builds the command; you can point the tool at your own repository: <code>ansible-temple https://github.com/you/your-catalogue</code>.</span>
+    </p>
+    <div class="cta-row">
+      <a class="btn" href="https://github.com/elestranobaron/ansible-temple"><span data-l="fr">Dépôt ansible-temple</span><span data-l="en">ansible-temple repository</span></a>
+      <a class="btn" href="https://github.com/tlloancy/wp-package-installator-playbooks-two">tlloancy/wp-package-installator-playbooks-two</a>
+      <a class="btn" href="https://github.com/elestranobaron/wp-package-installator-playbooks">elestranobaron/wp-package-installator-playbooks</a>
+      <a class="btn" href="https://github.com/tlloancy/ansible-temple-ui"><span data-l="fr">Source de cette page</span><span data-l="en">Source of this page</span></a>
+    </div>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap foot">
+    <div>ansible-temple · <a href="https://tlloancy.github.io/ansible-temple-ui/">tlloancy.github.io/ansible-temple-ui</a></div>
+    <div><a href="https://github.com/elestranobaron/ansible-temple">GitHub</a> · <a href="https://tlloancy.github.io/ansible-temple-ui/install.sh">install.sh</a> · <a href="https://tlloancy.github.io/ansible-temple-ui/playbooks.json">playbooks.json</a></div>
+  </div>
+</footer>
+<script type="application/json" id="cfg">{"base":"https://tlloancy.github.io/ansible-temple-ui","defaultCatalog":"two","shortcut":{"catalog":"two","id":"qwen-3-5-9b"},"catalogs":[{"key":"two","url":"https://github.com/tlloancy/wp-package-installator-playbooks-two","label":"tlloancy · playbooks-two"},{"key":"main","url":"https://github.com/elestranobaron/wp-package-installator-playbooks","label":"elestranobaron · playbooks"}]}</script>
+<script type="application/json" id="data">{"generated":"2026-11-29 01:38 UTC","catalogs":{"two":{"url":"https://github.com/tlloancy/wp-package-installator-playbooks-two","commit":"da7cf28","playbooks":[{"id":"redis-cluster","name":"Redis Cluster","category":"Database","description":"Cluster Redis haute disponibilité (3 maîtres, 3 esclaves).","options":[{"key":"start_port","type":"number","label":"Port de départ","default":7000}],"remove":false,"source":"https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/redis-cluster"},{"id":"mariadb","name":"MariaDB Server","category":"Database","description":"Base de données SQL relationnelle.","options":[{"key":"db_root_password","type":"password","label":"Mot de passe Root"},{"key":"db_port","type":"number","label":"Port","default":3306}],"remove":false,"source":"https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/mariadb"},{"id":"dummy-check","name":"Dummy Healthcheck","category":"Maintenance","description":"Playbook de test ultra-léger pour vérifier la liaison Ansible.","options":[],"remove":false,"source":"https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/dummy-test"},{"id":"redis","name":"Redis Standalone","category":"Database","description":"Instance Redis simple pour le cache ou les files d'attente.","options":[{"key":"redis_port","type":"number","label":"Port","default":6379}],"remove":false,"source":"https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/redis"},{"id":"qwen-3-5-9b","name":"Qwen 3.5 9B","category":"AI","description":"Installe Ollama et télécharge qwen3.5:9b. Docker décoché : sur la machine. Docker coché : dans un conteneur. Le retrait enlève le service. Les modèles partent si on le demande.","options":[{"key":"model","type":"text","label":"Modèle","default":"qwen3.5:9b"},{"key":"use_docker","type":"boolean","label":"Docker","default":false}],"remove":true,"source":"https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/qwen-3-5-9b"},{"id":"coturn","name":"Coturn (relais TURN partagé)","category":"Communication","description":"Relais TURN/STUN 4.18 en Docker (réseau host), identifiants éphémères, pairs privés interdits. Debian et Ubuntu.","options":[{"key":"coturn_realm","type":"text","label":"Realm, nom DNS du relais (ex. turn.exemple.net)","default":""},{"key":"coturn_secrets","type":"password","label":"Secrets partagés, un par ligne, 32 caractères minimum chacun"},{"key":"coturn_public_ip","type":"text","label":"IP d'écoute (vide = adresse de la route par défaut)","default":""},{"key":"coturn_external_ip","type":"text","label":"IP publique à annoncer si la machine est derrière un NAT (vide = aucune)","default":""},{"key":"coturn_min_port","type":"number","label":"Port relais min (UDP)","default":49160},{"key":"coturn_max_port","type":"number","label":"Port relais max (UDP)","default":49999},{"key":"coturn_cert_path","type":"text","label":"Certificat fullchain.pem au nom du realm (vide = pas de TLS)","default":""},{"key":"coturn_key_path","type":"text","label":"Clé privée privkey.pem"},{"key":"coturn_tcp_3478","type":"boolean","label":"Ouvrir TCP 3478 (repli sans certificat)","default":false},{"key":"coturn_manage_ufw","type":"boolean","label":"Configurer UFW","default":true},{"key":"coturn_image_tag","type":"text","label":"Tag de l'image coturn/coturn","default":"4.18.0-debian"}],"remove":false,"source":"https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/coturn"}]},"main":{"url":"https://github.com/elestranobaron/wp-package-installator-playbooks","commit":"d95a0b9","playbooks":[{"id":"t4c-server-linux","name":"T4C Server Linux 1.72","category":"Games","description":"Clone la dernière release de t4c-server-linux, injecte les assets Vircom MEGA dans docker/runtime/, puis lance docker compose (Dockerfile du repo + MariaDB). Fonctionne sur toute distro Linux avec Docker.","options":[{"key":"deploy_dir","type":"text","label":"Répertoire d'installation","default":"/opt/t4c-server"},{"key":"github_repo","type":"text","label":"Dépôt GitHub (owner/repo)","default":"elestranobaron/t4c-server-linux"},{"key":"release_tag","type":"text","label":"Tag release (vide = dernière release GitHub)","default":""},{"key":"t4c_assets_dir","type":"text","label":"Chemin local vers serveur/runtime (sync MEGA Desktop)","default":"/opt/t4c-assets/serveur/runtime"},{"key":"mega_server_url","type":"text","label":"Lien MEGA serveur (fallback si pas de sync locale)"},{"key":"t4c_udp_port","type":"number","label":"Port UDP jeu (hôte → conteneur)","default":11677},{"key":"db_name","type":"text","label":"Base t4c_server","default":"t4c_server"},{"key":"db_user","type":"text","label":"Utilisateur MariaDB T4C","default":"t4cuser"},{"key":"db_password","type":"password","label":"Mot de passe MariaDB T4C"},{"key":"db_root_password","type":"password","label":"Mot de passe root MariaDB (conteneur)"},{"key":"t4c_verify_wda_md5","type":"boolean","label":"Vérifier MD5 des WDA LP64 au démarrage","default":true},{"key":"enable_systemd","type":"boolean","label":"Service systemd docker compose au boot","default":true}],"remove":false,"source":"https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/t4c-server-linux"},{"id":"t4c-client-linux","name":"T4C Client 1.72 (Linux)","category":"Games","description":"Client The 4th Coming 1.72 (SDL) : clone t4c-client-linux, récupère les assets depuis Mega, compile et installe proprement dans ~/.local (launcher + entrée de menu).","options":[{"key":"t4c_mega_url","type":"text","label":"Lien Mega des assets (Original Client 1.72)"},{"key":"t4c_assets_sha256","type":"text","label":"SHA-256 de l'archive (optionnel, recommandé)","default":""},{"key":"t4c_server_host","type":"text","label":"Serveur par défaut","default":"127.0.0.1"},{"key":"t4c_server_port","type":"number","label":"Port serveur","default":11677},{"key":"t4c_repo_version","type":"text","label":"Branche / tag du client","default":"main"}],"remove":true,"source":"https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/t4c-client-linux"},{"id":"redis","name":"Redis Standalone","category":"Database","description":"Instance Redis simple pour le cache ou les files d'attente.","options":[{"key":"redis_port","type":"number","label":"Port","default":6379}],"remove":false,"source":"https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/redis"},{"id":"dummy-check","name":"Dummy Healthcheck","category":"Maintenance","description":"Playbook de test ultra-léger pour vérifier la liaison Ansible.","options":[],"remove":false,"source":"https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/dummy-test"},{"id":"p2p-sport-env","name":"P2P Sport — Environnement de développement","category":"Dev","description":"Prépare une machine Debian pour le développement du réseau social sport décentralisé : Node.js 20, ffmpeg, Docker, Docker Compose, et clone les 3 repos (core-p2p, sport-lexicon, sport-app).","options":[{"key":"github_user","type":"text","label":"Nom d'utilisateur GitHub","default":"tlloancy"},{"key":"install_dir","type":"text","label":"Répertoire d'installation","default":"/opt/p2p-sport"}],"remove":false,"source":"https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/p2p-sport-env"},{"id":"mariadb","name":"MariaDB Server","category":"Database","description":"Base de données SQL relationnelle.","options":[{"key":"db_root_password","type":"password","label":"Mot de passe Root"},{"key":"db_port","type":"number","label":"Port","default":3306}],"remove":false,"source":"https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/mariadb"},{"id":"redis-cluster","name":"Redis Cluster","category":"Database","description":"Cluster Redis haute disponibilité (3 maîtres, 3 esclaves).","options":[{"key":"start_port","type":"number","label":"Port de départ","default":7000}],"remove":false,"source":"https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/redis-cluster"},{"id":"radio42-server","name":"Radio 42 Server","category":"Media","description":"Déploie un serveur de diffusion radio complet via Docker : MPD (lecteur), Icecast2 (streaming), Liquidsoap (mixage/live) et une API REST de contrôle pour le plugin WordPress Radio Control Center. Zéro pollution de l'hôte.","options":[{"key":"stream_name","type":"text","label":"Nom de la radio","default":"Ma Radio 42"},{"key":"stream_description","type":"text","label":"Description du flux","default":"Powered by Radio 42"},{"key":"icecast_port","type":"number","label":"Port public Icecast","default":8000},{"key":"api_port","type":"number","label":"Port API de contrôle","default":5000},{"key":"live_harbor_port","type":"number","label":"Port live micro (Harbor Liquidsoap)","default":8005},{"key":"icecast_source_password","type":"password","label":"Mot de passe source Icecast"},{"key":"icecast_admin_password","type":"password","label":"Mot de passe admin Icecast"},{"key":"api_secret_key","type":"password","label":"Clé secrète API (token WordPress)"},{"key":"music_dir","type":"text","label":"Dossier musique sur l'hôte","default":"/opt/radio42/music"},{"key":"deploy_dir","type":"text","label":"Dossier de déploiement","default":"/opt/radio42"}],"remove":false,"source":"https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/radio42-server"}]}}}</script>
+<script>
+(function () {
+  var root = document.documentElement;
+  var $ = function (id) { return document.getElementById(id); };
+  var CFG = JSON.parse($("cfg").textContent);
+  var DATA = JSON.parse($("data").textContent);
+  var LINKS = false; // true draws very faint lines between neighbouring points
+  var current = "run";
+  var state = { cat: CFG.defaultCatalog, id: null };
+
+  /* ---- language ---- */
+  var TITLES = {
+    fr: "ansible-temple — choisis un playbook, colle une ligne",
+    en: "ansible-temple — pick a playbook, paste one line"
+  };
+  function setLang(l) {
+    root.lang = l;
+    try { localStorage.setItem("at-lang", l); } catch (e) {}
+    document.querySelectorAll(".lang button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.set === l));
+    });
+    document.title = TITLES[l];
+  }
+  var q = /[?&]lang=(fr|en)/.exec(location.search);
+  var saved = null; try { saved = localStorage.getItem("at-lang"); } catch (e) {}
+  var nav = (navigator.language || "fr").slice(0, 2).toLowerCase();
+  setLang(q ? q[1] : saved || (nav === "fr" ? "fr" : "en"));
+  document.querySelectorAll(".lang button").forEach(function (b) {
+    b.addEventListener("click", function () { setLang(b.dataset.set); });
+  });
+
+  /* ---- data helpers ---- */
+  function catInfo(key) { return CFG.catalogs.filter(function (c) { return c.key === key; })[0]; }
+  function playbooks(key) { return (DATA.catalogs[key] || { playbooks: [] }).playbooks; }
+  function findPb(key, id) { return playbooks(key).filter(function (p) { return p.id === id; })[0]; }
+  function firstId(key) {
+    var s = CFG.shortcut;
+    if (s && s.catalog === key && findPb(key, s.id)) return s.id;
+    var l = playbooks(key); return l.length ? l[0].id : null;
+  }
+  function commands(cat, pb) {
+    var inst = CFG.base + "/install.sh";
+    var tail = "--catalog " + cat.url + " --run " + pb.id;
+    return {
+      run: "curl -fsSL " + inst + " | bash -s -- " + tail,
+      dry: "curl -fsSL " + inst + " | bash -s -- --dry-run " + tail,
+      read: "curl -fsSLO " + inst + "\nless install.sh\nbash install.sh " + tail,
+      have: "ansible-temple " + cat.url + " --run " + pb.id
+    };
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  /* ---- deterministic positions of the points ---- */
+  function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function layout(key, list) {
+    var r = rng(hash("sky:" + key)), pts = [], W = 460, H = 380;
+    list.forEach(function (p) {
+      var min = 120, best = null;
+      for (var tries = 0; tries < 80; tries++) {
+        if (tries && tries % 20 === 0) min *= 0.8;
+        var c = { x: 0.1 + r() * 0.8, y: 0.1 + r() * 0.72 };
+        var ok = pts.every(function (o) { var dx = (o.x - c.x) * W, dy = (o.y - c.y) * H; return Math.sqrt(dx * dx + dy * dy) >= min; });
+        best = c; if (ok) break;
+      }
+      pts.push({ x: best.x, y: best.y, id: p.id });
+    });
+    return pts;
+  }
+
+  /* ---- sky ---- */
+  var sky = $("sky");
+  function drawSky() {
+    sky.querySelectorAll(".star,.links").forEach(function (n) { n.remove(); });
+    var list = playbooks(state.cat), pts = layout(state.cat, list);
+    if (LINKS && pts.length > 1) {
+      var ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("class", "links"); svg.setAttribute("viewBox", "0 0 100 100"); svg.setAttribute("preserveAspectRatio", "none");
+      svg.setAttribute("aria-hidden", "true");
+      pts.forEach(function (p, i) {
+        if (!i) return;
+        var near = pts.slice(0, i).sort(function (a, b) { return Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y); })[0];
+        var ln = document.createElementNS(ns, "line");
+        ln.setAttribute("x1", near.x * 100); ln.setAttribute("y1", near.y * 100); ln.setAttribute("x2", p.x * 100); ln.setAttribute("y2", p.y * 100);
+        svg.appendChild(ln);
+      });
+      sky.insertBefore(svg, sky.firstChild);
+    }
+    list.forEach(function (pb, i) {
+      var b = el("button", "star " + (pts[i].x > 0.55 ? "right" : "left"));
+      b.type = "button";
+      b.dataset.id = pb.id;
+      b.style.left = (pts[i].x * 100) + "%";
+      b.style.top = (pts[i].y * 100) + "%";
+      b.setAttribute("aria-label", pb.name + (pb.category ? " — " + pb.category : ""));
+      b.setAttribute("aria-pressed", String(pb.id === state.id));
+      b.appendChild(el("span", "lbl", pb.name));
+      b.addEventListener("click", function () { select(state.cat, pb.id, true); });
+      sky.appendChild(b);
+    });
+  }
+
+  /* ---- selection ---- */
+  function renderPick() {
+    var cat = catInfo(state.cat), pb = findPb(state.cat, state.id), box = $("pick");
+    box.textContent = "";
+    if (!pb) return;
+    box.appendChild(el("div", "pick-cat", (pb.category ? pb.category + " · " : "") + cat.label));
+    box.appendChild(el("h2", "pick-name", pb.name));
+    box.appendChild(el("p", "pick-desc", pb.description || ""));
+    if (pb.options && pb.options.length) {
+      var parts = pb.options.map(function (o) {
+        return o.key + (o.default !== undefined && o.default !== "" ? "=" + o.default : "");
+      });
+      var s = parts.slice(0, 6).join("  ") + (parts.length > 6 ? "  …" : "");
+      box.appendChild(el("p", "pick-meta", (root.lang === "fr" ? "options : " : "options: ") + s));
+    }
+    var sc = CFG.shortcut, show = sc && sc.catalog === state.cat && sc.id === state.id;
+    ["fr", "en"].forEach(function (l) {
+      var n = $("shortcut-" + l); n.textContent = "";
+      if (!show) return;
+      n.appendChild(document.createTextNode(l === "fr" ? "Raccourci : " : "Shortcut: "));
+      n.appendChild(el("code", "", "curl -fsSL " + CFG.base + "/qwen.sh | bash"));
+    });
+    document.querySelectorAll(".x-cat").forEach(function (n) { n.textContent = cat.url; });
+    document.querySelectorAll(".x-id").forEach(function (n) { n.textContent = pb.id; });
+  }
+  function renderCmd() {
+    var cat = catInfo(state.cat), pb = findPb(state.cat, state.id);
+    if (!pb) return;
+    $("cmd").textContent = "";
+    var text = commands(cat, pb)[current];
+    var lines = text.split("\n");
+    lines.forEach(function (ln, i) {
+      if (i) $("cmd").appendChild(document.createTextNode("\n"));
+      $("cmd").appendChild(el("span", "ps", "$ "));
+      $("cmd").appendChild(document.createTextNode(ln));
+    });
+  }
+  function renderList() {
+    document.querySelectorAll("[data-catalog]").forEach(function (n) { n.hidden = n.dataset.catalog !== state.cat; });
+    document.querySelectorAll(".plist .card").forEach(function (c) {
+      if (c.dataset.id === state.id && c.closest("[data-catalog]").dataset.catalog === state.cat) c.setAttribute("aria-current", "true");
+      else c.removeAttribute("aria-current");
+    });
+  }
+  function syncUrl() {
+    try {
+      var u = new URL(location.href);
+      u.searchParams.set("run", state.id); u.searchParams.set("catalog", state.cat);
+      history.replaceState(null, "", u.toString());
+    } catch (e) {}
+  }
+  function select(cat, id, user) {
+    state.cat = cat; state.id = id;
+    drawSky(); renderPick(); renderCmd(); renderList();
+    document.querySelectorAll("#catsel button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === cat)); });
+    if (user) syncUrl();
+  }
+  document.querySelectorAll("#catsel button").forEach(function (b) {
+    b.addEventListener("click", function () { select(b.dataset.key, firstId(b.dataset.key), true); });
+  });
+  document.querySelectorAll(".plist a.name").forEach(function (a) {
+    a.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      var card = a.closest(".card");
+      select(card.closest("[data-catalog]").dataset.catalog, card.dataset.id, true);
+      window.scrollTo(0, 0);
+      var s = sky.querySelector('.star[aria-pressed="true"]');
+      if (s) s.focus({ preventScroll: true });
+    });
+  });
+
+  /* ---- terminal tabs ---- */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".tabs button"));
+  function showCmd(k) {
+    current = k;
+    tabs.forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.cmd === k)); b.tabIndex = b.dataset.cmd === k ? 0 : -1; });
+    renderCmd();
+  }
+  tabs.forEach(function (b, i) {
+    b.addEventListener("click", function () { showCmd(b.dataset.cmd); });
+    b.addEventListener("keydown", function (ev) {
+      var d = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
+      if (!d) return;
+      var n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); showCmd(n.dataset.cmd); ev.preventDefault();
+    });
+  });
+
+  /* ---- copy ---- */
+  var copyBtn = $("copy");
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta); return ok;
+  }
+  copyBtn.addEventListener("click", function () {
+    var cat = catInfo(state.cat), pb = findPb(state.cat, state.id);
+    if (!pb) return;
+    var text = commands(cat, pb)[current];
+    var done = function (ok) {
+      var fr = root.lang === "fr";
+      copyBtn.classList.toggle("done", ok);
+      copyBtn.textContent = ok ? (fr ? "Copié ✓ — colle-la dans ton terminal" : "Copied ✓ — paste it in your terminal") : (fr ? "Sélectionne et copie" : "Select and copy");
+      setTimeout(function () {
+        copyBtn.classList.remove("done");
+        copyBtn.innerHTML = '<span data-l="fr">Copier la commande</span><span data-l="en">Copy the command</span>';
+      }, 2200);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+    } else { done(fallbackCopy(text)); }
+  });
+
+  /* ---- start: ?run=ID[&catalog=KEY] or the shortcut ---- */
+  var params = new URLSearchParams(location.search), wantId = params.get("run"), wantCat = params.get("catalog");
+  var start = null;
+  if (wantCat && !catInfo(wantCat)) {
+    var byUrl = CFG.catalogs.filter(function (c) { return c.url === wantCat; })[0];
+    wantCat = byUrl ? byUrl.key : null;
+  }
+  if (wantId) {
+    var order = (wantCat ? [wantCat] : []).concat(CFG.catalogs.map(function (c) { return c.key; }));
+    for (var i = 0; i < order.length && !start; i++) if (findPb(order[i], wantId)) start = { cat: order[i], id: wantId };
+  }
+  if (!start) start = { cat: CFG.defaultCatalog, id: firstId(CFG.defaultCatalog) };
+  showCmd("run");
+  select(start.cat, start.id, false);
+})();
+</script>
+</body>
+</html>

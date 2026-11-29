@@ -1,0 +1,444 @@
+{
+  "generated": "2026-11-29 01:38 UTC",
+  "catalogs": {
+    "two": {
+      "url": "https://github.com/tlloancy/wp-package-installator-playbooks-two",
+      "commit": "da7cf28",
+      "playbooks": [
+        {
+          "id": "redis-cluster",
+          "name": "Redis Cluster",
+          "category": "Database",
+          "description": "Cluster Redis haute disponibilité (3 maîtres, 3 esclaves).",
+          "options": [
+            {
+              "key": "start_port",
+              "type": "number",
+              "label": "Port de départ",
+              "default": 7000
+            }
+          ],
+          "remove": false,
+          "source": "https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/redis-cluster"
+        },
+        {
+          "id": "mariadb",
+          "name": "MariaDB Server",
+          "category": "Database",
+          "description": "Base de données SQL relationnelle.",
+          "options": [
+            {
+              "key": "db_root_password",
+              "type": "password",
+              "label": "Mot de passe Root"
+            },
+            {
+              "key": "db_port",
+              "type": "number",
+              "label": "Port",
+              "default": 3306
+            }
+          ],
+          "remove": false,
+          "source": "https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/mariadb"
+        },
+        {
+          "id": "dummy-check",
+          "name": "Dummy Healthcheck",
+          "category": "Maintenance",
+          "description": "Playbook de test ultra-léger pour vérifier la liaison Ansible.",
+          "options": [],
+          "remove": false,
+          "source": "https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/dummy-test"
+        },
+        {
+          "id": "redis",
+          "name": "Redis Standalone",
+          "category": "Database",
+          "description": "Instance Redis simple pour le cache ou les files d'attente.",
+          "options": [
+            {
+              "key": "redis_port",
+              "type": "number",
+              "label": "Port",
+              "default": 6379
+            }
+          ],
+          "remove": false,
+          "source": "https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/redis"
+        },
+        {
+          "id": "qwen-3-5-9b",
+          "name": "Qwen 3.5 9B",
+          "category": "AI",
+          "description": "Installe Ollama et télécharge qwen3.5:9b. Docker décoché : sur la machine. Docker coché : dans un conteneur. Le retrait enlève le service. Les modèles partent si on le demande.",
+          "options": [
+            {
+              "key": "model",
+              "type": "text",
+              "label": "Modèle",
+              "default": "qwen3.5:9b"
+            },
+            {
+              "key": "use_docker",
+              "type": "boolean",
+              "label": "Docker",
+              "default": false
+            }
+          ],
+          "remove": true,
+          "source": "https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/qwen-3-5-9b"
+        },
+        {
+          "id": "coturn",
+          "name": "Coturn (relais TURN partagé)",
+          "category": "Communication",
+          "description": "Relais TURN/STUN 4.18 en Docker (réseau host), identifiants éphémères, pairs privés interdits. Debian et Ubuntu.",
+          "options": [
+            {
+              "key": "coturn_realm",
+              "type": "text",
+              "label": "Realm, nom DNS du relais (ex. turn.exemple.net)",
+              "default": ""
+            },
+            {
+              "key": "coturn_secrets",
+              "type": "password",
+              "label": "Secrets partagés, un par ligne, 32 caractères minimum chacun"
+            },
+            {
+              "key": "coturn_public_ip",
+              "type": "text",
+              "label": "IP d'écoute (vide = adresse de la route par défaut)",
+              "default": ""
+            },
+            {
+              "key": "coturn_external_ip",
+              "type": "text",
+              "label": "IP publique à annoncer si la machine est derrière un NAT (vide = aucune)",
+              "default": ""
+            },
+            {
+              "key": "coturn_min_port",
+              "type": "number",
+              "label": "Port relais min (UDP)",
+              "default": 49160
+            },
+            {
+              "key": "coturn_max_port",
+              "type": "number",
+              "label": "Port relais max (UDP)",
+              "default": 49999
+            },
+            {
+              "key": "coturn_cert_path",
+              "type": "text",
+              "label": "Certificat fullchain.pem au nom du realm (vide = pas de TLS)",
+              "default": ""
+            },
+            {
+              "key": "coturn_key_path",
+              "type": "text",
+              "label": "Clé privée privkey.pem"
+            },
+            {
+              "key": "coturn_tcp_3478",
+              "type": "boolean",
+              "label": "Ouvrir TCP 3478 (repli sans certificat)",
+              "default": false
+            },
+            {
+              "key": "coturn_manage_ufw",
+              "type": "boolean",
+              "label": "Configurer UFW",
+              "default": true
+            },
+            {
+              "key": "coturn_image_tag",
+              "type": "text",
+              "label": "Tag de l'image coturn/coturn",
+              "default": "4.18.0-debian"
+            }
+          ],
+          "remove": false,
+          "source": "https://github.com/tlloancy/wp-package-installator-playbooks-two/tree/HEAD/playbooks/coturn"
+        }
+      ]
+    },
+    "main": {
+      "url": "https://github.com/elestranobaron/wp-package-installator-playbooks",
+      "commit": "d95a0b9",
+      "playbooks": [
+        {
+          "id": "t4c-server-linux",
+          "name": "T4C Server Linux 1.72",
+          "category": "Games",
+          "description": "Clone la dernière release de t4c-server-linux, injecte les assets Vircom MEGA dans docker/runtime/, puis lance docker compose (Dockerfile du repo + MariaDB). Fonctionne sur toute distro Linux avec Docker.",
+          "options": [
+            {
+              "key": "deploy_dir",
+              "type": "text",
+              "label": "Répertoire d'installation",
+              "default": "/opt/t4c-server"
+            },
+            {
+              "key": "github_repo",
+              "type": "text",
+              "label": "Dépôt GitHub (owner/repo)",
+              "default": "elestranobaron/t4c-server-linux"
+            },
+            {
+              "key": "release_tag",
+              "type": "text",
+              "label": "Tag release (vide = dernière release GitHub)",
+              "default": ""
+            },
+            {
+              "key": "t4c_assets_dir",
+              "type": "text",
+              "label": "Chemin local vers serveur/runtime (sync MEGA Desktop)",
+              "default": "/opt/t4c-assets/serveur/runtime"
+            },
+            {
+              "key": "mega_server_url",
+              "type": "text",
+              "label": "Lien MEGA serveur (fallback si pas de sync locale)"
+            },
+            {
+              "key": "t4c_udp_port",
+              "type": "number",
+              "label": "Port UDP jeu (hôte → conteneur)",
+              "default": 11677
+            },
+            {
+              "key": "db_name",
+              "type": "text",
+              "label": "Base t4c_server",
+              "default": "t4c_server"
+            },
+            {
+              "key": "db_user",
+              "type": "text",
+              "label": "Utilisateur MariaDB T4C",
+              "default": "t4cuser"
+            },
+            {
+              "key": "db_password",
+              "type": "password",
+              "label": "Mot de passe MariaDB T4C"
+            },
+            {
+              "key": "db_root_password",
+              "type": "password",
+              "label": "Mot de passe root MariaDB (conteneur)"
+            },
+            {
+              "key": "t4c_verify_wda_md5",
+              "type": "boolean",
+              "label": "Vérifier MD5 des WDA LP64 au démarrage",
+              "default": true
+            },
+            {
+              "key": "enable_systemd",
+              "type": "boolean",
+              "label": "Service systemd docker compose au boot",
+              "default": true
+            }
+          ],
+          "remove": false,
+          "source": "https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/t4c-server-linux"
+        },
+        {
+          "id": "t4c-client-linux",
+          "name": "T4C Client 1.72 (Linux)",
+          "category": "Games",
+          "description": "Client The 4th Coming 1.72 (SDL) : clone t4c-client-linux, récupère les assets depuis Mega, compile et installe proprement dans ~/.local (launcher + entrée de menu).",
+          "options": [
+            {
+              "key": "t4c_mega_url",
+              "type": "text",
+              "label": "Lien Mega des assets (Original Client 1.72)"
+            },
+            {
+              "key": "t4c_assets_sha256",
+              "type": "text",
+              "label": "SHA-256 de l'archive (optionnel, recommandé)",
+              "default": ""
+            },
+            {
+              "key": "t4c_server_host",
+              "type": "text",
+              "label": "Serveur par défaut",
+              "default": "127.0.0.1"
+            },
+            {
+              "key": "t4c_server_port",
+              "type": "number",
+              "label": "Port serveur",
+              "default": 11677
+            },
+            {
+              "key": "t4c_repo_version",
+              "type": "text",
+              "label": "Branche / tag du client",
+              "default": "main"
+            }
+          ],
+          "remove": true,
+          "source": "https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/t4c-client-linux"
+        },
+        {
+          "id": "redis",
+          "name": "Redis Standalone",
+          "category": "Database",
+          "description": "Instance Redis simple pour le cache ou les files d'attente.",
+          "options": [
+            {
+              "key": "redis_port",
+              "type": "number",
+              "label": "Port",
+              "default": 6379
+            }
+          ],
+          "remove": false,
+          "source": "https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/redis"
+        },
+        {
+          "id": "dummy-check",
+          "name": "Dummy Healthcheck",
+          "category": "Maintenance",
+          "description": "Playbook de test ultra-léger pour vérifier la liaison Ansible.",
+          "options": [],
+          "remove": false,
+          "source": "https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/dummy-test"
+        },
+        {
+          "id": "p2p-sport-env",
+          "name": "P2P Sport — Environnement de développement",
+          "category": "Dev",
+          "description": "Prépare une machine Debian pour le développement du réseau social sport décentralisé : Node.js 20, ffmpeg, Docker, Docker Compose, et clone les 3 repos (core-p2p, sport-lexicon, sport-app).",
+          "options": [
+            {
+              "key": "github_user",
+              "type": "text",
+              "label": "Nom d'utilisateur GitHub",
+              "default": "tlloancy"
+            },
+            {
+              "key": "install_dir",
+              "type": "text",
+              "label": "Répertoire d'installation",
+              "default": "/opt/p2p-sport"
+            }
+          ],
+          "remove": false,
+          "source": "https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/p2p-sport-env"
+        },
+        {
+          "id": "mariadb",
+          "name": "MariaDB Server",
+          "category": "Database",
+          "description": "Base de données SQL relationnelle.",
+          "options": [
+            {
+              "key": "db_root_password",
+              "type": "password",
+              "label": "Mot de passe Root"
+            },
+            {
+              "key": "db_port",
+              "type": "number",
+              "label": "Port",
+              "default": 3306
+            }
+          ],
+          "remove": false,
+          "source": "https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/mariadb"
+        },
+        {
+          "id": "redis-cluster",
+          "name": "Redis Cluster",
+          "category": "Database",
+          "description": "Cluster Redis haute disponibilité (3 maîtres, 3 esclaves).",
+          "options": [
+            {
+              "key": "start_port",
+              "type": "number",
+              "label": "Port de départ",
+              "default": 7000
+            }
+          ],
+          "remove": false,
+          "source": "https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/redis-cluster"
+        },
+        {
+          "id": "radio42-server",
+          "name": "Radio 42 Server",
+          "category": "Media",
+          "description": "Déploie un serveur de diffusion radio complet via Docker : MPD (lecteur), Icecast2 (streaming), Liquidsoap (mixage/live) et une API REST de contrôle pour le plugin WordPress Radio Control Center. Zéro pollution de l'hôte.",
+          "options": [
+            {
+              "key": "stream_name",
+              "type": "text",
+              "label": "Nom de la radio",
+              "default": "Ma Radio 42"
+            },
+            {
+              "key": "stream_description",
+              "type": "text",
+              "label": "Description du flux",
+              "default": "Powered by Radio 42"
+            },
+            {
+              "key": "icecast_port",
+              "type": "number",
+              "label": "Port public Icecast",
+              "default": 8000
+            },
+            {
+              "key": "api_port",
+              "type": "number",
+              "label": "Port API de contrôle",
+              "default": 5000
+            },
+            {
+              "key": "live_harbor_port",
+              "type": "number",
+              "label": "Port live micro (Harbor Liquidsoap)",
+              "default": 8005
+            },
+            {
+              "key": "icecast_source_password",
+              "type": "password",
+              "label": "Mot de passe source Icecast"
+            },
+            {
+              "key": "icecast_admin_password",
+              "type": "password",
+              "label": "Mot de passe admin Icecast"
+            },
+            {
+              "key": "api_secret_key",
+              "type": "password",
+              "label": "Clé secrète API (token WordPress)"
+            },
+            {
+              "key": "music_dir",
+              "type": "text",
+              "label": "Dossier musique sur l'hôte",
+              "default": "/opt/radio42/music"
+            },
+            {
+              "key": "deploy_dir",
+              "type": "text",
+              "label": "Dossier de déploiement",
+              "default": "/opt/radio42"
+            }
+          ],
+          "remove": false,
+          "source": "https://github.com/elestranobaron/wp-package-installator-playbooks/tree/HEAD/playbooks/radio42-server"
+        }
+      ]
+    }
+  }
+}
