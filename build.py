@@ -139,6 +139,53 @@ def esc(text):
     return html.escape(str(text), quote=True)
 
 
+def loc(fr, en):
+    """Visible French or English according to html[lang], via CSS."""
+    if fr == en:
+        return esc(fr)
+    return f'<span data-l="fr">{esc(fr)}</span><span data-l="en">{esc(en)}</span>'
+
+
+def load_i18n():
+    path = SRC / "catalog-i18n.json"
+    if not path.is_file():
+        raise SystemExit(f"missing {path}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def apply_i18n(data):
+    """Attach English catalogue strings from src/catalog-i18n.json (does not touch the catalogue repos)."""
+    books = load_i18n()
+    missing = []
+    seen = set()
+    for cat in data["catalogs"].values():
+        for pb in cat["playbooks"]:
+            ident = pb["id"]
+            seen.add(ident)
+            tr = books.get(ident)
+            if not tr or not str(tr.get("description") or "").strip():
+                missing.append(f"{ident}:description")
+                continue
+            pb["name_en"] = tr.get("name") or pb["name"]
+            pb["description_en"] = tr["description"]
+            if tr.get("category"):
+                pb["category_en"] = tr["category"]
+            optmap = tr.get("options") or {}
+            for o in pb.get("options") or []:
+                if not o.get("label"):
+                    continue
+                if o["key"] not in optmap or not str(optmap[o["key"]]).strip():
+                    missing.append(f"{ident}:{o['key']}")
+                else:
+                    o["label_en"] = optmap[o["key"]]
+    unused = sorted(set(books) - seen)
+    if missing:
+        raise SystemExit("catalog-i18n.json missing translations: " + ", ".join(missing))
+    if unused:
+        raise SystemExit("catalog-i18n.json has unused playbook ids: " + ", ".join(unused))
+    return data
+
+
 def commands(cat, pb_id):
     inst = f"{config.BASE_URL}/install.sh"
     return f"curl -fsSL {inst} | bash -s -- --catalog {cat['url']} --run {pb_id}"
@@ -155,10 +202,10 @@ def render(data):
 
     opts = opts_line(default["options"])
     pick = (
-        f'<div class="pick-cat">{esc(default["category"] + " · " if default["category"] else "")}{esc(cat["label"])}</div>'
-        f'<h2 class="pick-name">{esc(default["name"])}</h2>'
-        f'<p class="pick-desc">{esc(default["description"])}</p>'
-        + (f'<p class="pick-meta">options : {esc(opts)}</p>' if opts else "")
+        f'<div class="pick-cat">{esc((default.get("category") or "") + (" · " if default.get("category") else ""))}{esc(cat["label"])}</div>'
+        f'<h2 class="pick-name">{loc(default["name"], default.get("name_en") or default["name"])}</h2>'
+        f'<p class="pick-desc">{loc(default["description"], default.get("description_en") or default["description"])}</p>'
+        + (f'<p class="pick-meta">{loc("options : ", "options: ")}{esc(opts)}</p>' if opts else "")
     )
     cmd = "$ " + commands(cat, ident)
     cmd_html = f'<span class="ps">$ </span>{esc(commands(cat, ident))}'
@@ -176,8 +223,8 @@ def render(data):
             items.append(
                 f'<li><div class="card" data-id="{esc(pb["id"])}">'
                 f'<div class="c">{esc(pb["category"])}</div>'
-                f'<h3><a class="name" href="?run={esc(pb["id"])}&amp;catalog={esc(c["key"])}">{esc(pb["name"])}</a></h3>'
-                f'<p>{esc(pb["description"])}</p>'
+                f'<h3><a class="name" href="?run={esc(pb["id"])}&amp;catalog={esc(c["key"])}">{loc(pb["name"], pb.get("name_en") or pb["name"])}</a></h3>'
+                f'<p>{loc(pb["description"], pb.get("description_en") or pb["description"])}</p>'
                 f'<code class="cmd">{esc(commands(c, pb["id"]))}</code>'
                 + (f'<div class="opts-line">{esc(o)}</div>' if o else "")
                 + "</div></li>"
@@ -219,6 +266,7 @@ def script_json(obj):
 
 def build(data):
     DOCS.mkdir(exist_ok=True)
+    apply_i18n(data)
     parts = render(data)
     tpl = (SRC / "index.template.html").read_text(encoding="utf-8")
     repl = {

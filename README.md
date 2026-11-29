@@ -6,6 +6,8 @@ Ce dépôt est **séparé** du paquet [ansible-temple](https://github.com/elestr
 
 Page : <https://tlloancy.github.io/ansible-temple-ui/> (une fois GitHub Pages activé : branche `main`, dossier `/docs`). Tant que Pages n'est pas actif, les mêmes fichiers sont sur `main` : `https://raw.githubusercontent.com/tlloancy/ansible-temple-ui/main/docs/qwen.sh` (et `install.sh`). `qwen.sh` retombe sur cette adresse raw si l'URL Pages est injoignable.
 
+La page est en **anglais par défaut** (titre, meta, Open Graph — l’aperçu des liens inclus), et en français si `navigator.language` commence par `fr` ou si l’URL a `?lang=fr`. Les textes du catalogue (noms, descriptions, libellés d’options) sont traduits côté UI dans `src/catalog-i18n.json`, appliqués par `build.py` : le dépôt des playbooks n’est pas modifié.
+
 ## Commande générée
 
 ```bash

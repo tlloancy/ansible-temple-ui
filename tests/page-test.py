@@ -41,6 +41,10 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(URL)
     check("language follows the browser (en-US -> en)", pg.evaluate("document.documentElement.lang") == "en")
+    check("English title by default", "pick a playbook" in pg.title())
+    check("English description in EN mode", "24 GB" in pg.inner_text(".pick-desc") and "qwen3.8:27b" in pg.inner_text(".pick-desc") and "24 Go" not in pg.inner_text(".pick-desc"))
+    check("hint in English mentions confirmation before sudo", "confirmation before any" in pg.inner_text(".hint"))
+    check("qwen.sh shortcut in English for Qwen 27B", f"{BASE}/qwen.sh" in pg.inner_text(".hint") and "24 GB" in pg.inner_text(".hint"))
     pg.click("[data-set=fr]")
     check("FR button switches to fr", pg.evaluate("document.documentElement.lang") == "fr")
 
@@ -128,6 +132,8 @@ other = set(re.findall(r"https://[a-z0-9-]+\.github\.io/ansible-temple[a-z-]*", 
 check("no other github.io base URL is hardcoded", not other, other)
 check("no unreplaced placeholder in the built page", not re.search(r"@[A-Z_]+@", html))
 check("og:image uses the base URL", f'content="{BASE}/og.png"' in html)
+check("static html lang defaults to English", 'lang="en"' in html[:200])
+check("static title and og tags are English", "pick a playbook, paste one line" in html and "Choisis un playbook" not in html.split("<body")[0])
 check("playbooks.json is valid and non-empty", all(v["playbooks"] for v in DATA["catalogs"].values()))
 leak = [o for v in DATA["catalogs"].values() for pb in v["playbooks"] for o in pb["options"] if "default" in o and re.search(r"pass|secret|token|key|mega", o["key"], re.I)]
 check("no secret-looking option default is published", not leak, leak)

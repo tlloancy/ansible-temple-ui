@@ -1,0 +1,115 @@
+{
+  "redis-cluster": {
+    "name": "Redis Cluster",
+    "description": "High-availability Redis cluster (3 masters, 3 replicas).",
+    "options": {
+      "start_port": "Start port"
+    }
+  },
+  "mariadb": {
+    "name": "MariaDB Server",
+    "description": "Relational SQL database.",
+    "options": {
+      "db_root_password": "Root password",
+      "db_port": "Port"
+    }
+  },
+  "dummy-check": {
+    "name": "Dummy Healthcheck",
+    "description": "A very small test playbook to check the Ansible connection."
+  },
+  "redis": {
+    "name": "Redis Standalone",
+    "description": "A single Redis instance for cache or queues.",
+    "options": {
+      "redis_port": "Port"
+    }
+  },
+  "qwen-3-5-9b": {
+    "name": "Qwen 3.5 9B",
+    "description": "Installs Ollama and pulls qwen3.5:9b. Docker unchecked: on the machine. Docker checked: in a container. Removing the playbook removes the service. Models are deleted if you ask.",
+    "options": {
+      "model": "Model",
+      "use_docker": "Docker"
+    }
+  },
+  "qwen-3-8-27b": {
+    "name": "Qwen 3.8 27B",
+    "description": "Installs Ollama and pulls qwen3.8:27b (18 GB, https://ollama.com/library/qwen3.8). Plan for about 24 GB of RAM and 20 GB of free disk. Docker unchecked: on the machine. Docker checked: in a container. Removing the playbook removes the service. Models are deleted if you ask. To skip the RAM and disk check: force=true.",
+    "options": {
+      "model": "Model",
+      "use_docker": "Docker",
+      "force": "Force (skip the RAM and disk check)"
+    }
+  },
+  "coturn": {
+    "name": "Coturn (shared TURN relay)",
+    "description": "TURN/STUN 4.18 relay in Docker (host network), ephemeral credentials, private peers denied. Debian and Ubuntu.",
+    "options": {
+      "coturn_realm": "Realm, DNS name of the relay (e.g. turn.example.net)",
+      "coturn_secrets": "Shared secrets, one per line, at least 32 characters each",
+      "coturn_public_ip": "Listen IP (empty = address of the default route)",
+      "coturn_external_ip": "Public IP to advertise if the machine is behind NAT (empty = none)",
+      "coturn_min_port": "Relay port min (UDP)",
+      "coturn_max_port": "Relay port max (UDP)",
+      "coturn_cert_path": "fullchain.pem certificate in the realm name (empty = no TLS)",
+      "coturn_key_path": "privkey.pem private key",
+      "coturn_tcp_3478": "Open TCP 3478 (fallback without a certificate)",
+      "coturn_manage_ufw": "Configure UFW",
+      "coturn_image_tag": "coturn/coturn image tag"
+    }
+  },
+  "t4c-server-linux": {
+    "name": "T4C Server Linux 1.72",
+    "description": "Clones the latest t4c-server-linux release, injects the Vircom MEGA assets into docker/runtime/, then starts docker compose (the repo Dockerfile + MariaDB). Works on any Linux distro with Docker.",
+    "options": {
+      "deploy_dir": "Install directory",
+      "github_repo": "GitHub repository (owner/repo)",
+      "release_tag": "Release tag (empty = latest GitHub release)",
+      "t4c_assets_dir": "Local path to serveur/runtime (MEGA Desktop sync)",
+      "mega_server_url": "MEGA server link (fallback if there is no local sync)",
+      "t4c_udp_port": "Game UDP port (host → container)",
+      "db_name": "t4c_server database",
+      "db_user": "T4C MariaDB user",
+      "db_password": "T4C MariaDB password",
+      "db_root_password": "MariaDB root password (container)",
+      "t4c_verify_wda_md5": "Verify WDA LP64 MD5 at startup",
+      "enable_systemd": "systemd docker compose service at boot"
+    }
+  },
+  "t4c-client-linux": {
+    "name": "T4C Client 1.72 (Linux)",
+    "description": "The 4th Coming 1.72 client (SDL): clones t4c-client-linux, fetches the assets from Mega, builds and installs cleanly into ~/.local (launcher + menu entry).",
+    "options": {
+      "t4c_mega_url": "Mega link for the assets (Original Client 1.72)",
+      "t4c_assets_sha256": "SHA-256 of the archive (optional, recommended)",
+      "t4c_server_host": "Default server",
+      "t4c_server_port": "Server port",
+      "t4c_repo_version": "Client branch / tag"
+    }
+  },
+  "p2p-sport-env": {
+    "name": "P2P Sport — development environment",
+    "description": "Prepares a Debian machine for development of the decentralised sport social network: Node.js 20, ffmpeg, Docker, Docker Compose, and clones the three repositories (core-p2p, sport-lexicon, sport-app).",
+    "options": {
+      "github_user": "GitHub username",
+      "install_dir": "Install directory"
+    }
+  },
+  "radio42-server": {
+    "name": "Radio 42 Server",
+    "description": "Deploys a complete radio streaming server with Docker: MPD (player), Icecast2 (streaming), Liquidsoap (mix/live) and a REST control API for the WordPress Radio Control Center plugin. Zero pollution of the host.",
+    "options": {
+      "stream_name": "Radio name",
+      "stream_description": "Stream description",
+      "icecast_port": "Public Icecast port",
+      "api_port": "Control API port",
+      "live_harbor_port": "Live mic port (Harbor Liquidsoap)",
+      "icecast_source_password": "Icecast source password",
+      "icecast_admin_password": "Icecast admin password",
+      "api_secret_key": "API secret key (WordPress token)",
+      "music_dir": "Music folder on the host",
+      "deploy_dir": "Deploy directory"
+    }
+  }
+}

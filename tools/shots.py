@@ -11,6 +11,8 @@ SHOTS.mkdir(exist_ok=True)
 
 SETS = [
     # name, viewport, query, hover-id  (qwen = 27B shortcut; other = 9B still selectable)
+    ("desktop-en-qwen", (1440, 900), "?run=qwen-3-8-27b&lang=en", False),
+    ("mobile-en-qwen", (390, 844), "?run=qwen-3-8-27b&lang=en", False),
     ("desktop-fr-qwen", (1440, 900), "?run=qwen-3-8-27b&lang=fr", False),
     ("desktop-fr-other", (1440, 900), "?run=qwen-3-5-9b&catalog=two&lang=fr", False),
     ("desktop-fr-main-catalog", (1440, 900), "?run=t4c-server-linux&catalog=main&lang=fr", False),
@@ -21,12 +23,13 @@ SETS = [
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     for name, vp, q, _ in SETS:
-        c = b.new_context(viewport={"width": vp[0], "height": vp[1]}, device_scale_factor=1, locale="fr-FR")
+        loc = "en-US" if "&lang=en" in q or q.endswith("lang=en") else "fr-FR"
+        c = b.new_context(viewport={"width": vp[0], "height": vp[1]}, device_scale_factor=1, locale=loc)
         pg = c.new_page()
         pg.goto(URL + q)
         pg.wait_for_timeout(500)
         pg.screenshot(path=str(SHOTS / f"{name}-hero.png"))
-        if name.startswith("desktop-fr-qwen") or name.startswith("mobile-fr-qwen"):
+        if name.startswith("desktop-en-qwen") or name.startswith("mobile-en-qwen") or name.startswith("desktop-fr-qwen") or name.startswith("mobile-fr-qwen"):
             pg.screenshot(path=str(SHOTS / f"{name}-full.png"), full_page=True)
         c.close()
     # og.png: 1200x630, EN, Qwen preselected

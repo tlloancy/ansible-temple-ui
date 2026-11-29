@@ -1,19 +1,31 @@
 <!doctype html>
-<html lang="fr" class="no-js">
+<html lang="en" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ansible-temple — choisis un playbook, colle une ligne</title>
-<meta name="description" content="Choisis un playbook parmi ceux d’un catalogue Ansible, copie la commande, colle-la dans ton terminal. Linux uniquement. Le script affiche son plan et demande ta confirmation avant tout sudo.">
+<title>ansible-temple — pick a playbook, paste one line</title>
+<meta name="description" content="Pick a playbook from an Ansible catalogue, copy the command, paste it in your terminal. Linux only. The script prints its plan and asks for confirmation before any sudo.">
 <meta name="theme-color" content="#110e0b">
 <meta property="og:title" content="ansible-temple — pick a playbook, paste one line">
 <meta property="og:description" content="Pick a playbook from an Ansible catalogue, copy the command, paste it in your terminal. Linux only. The script prints its plan and asks for confirmation before any sudo.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="@BASE_URL@/">
 <meta property="og:image" content="@BASE_URL@/og.png">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ansible-temple — pick a playbook, paste one line">
+<meta name="twitter:description" content="Pick a playbook from an Ansible catalogue, copy the command, paste it in your terminal. Linux only. The script prints its plan and asks for confirmation before any sudo.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='4' fill='%23110e0b'/%3E%3Cpath d='M5 18h14M7 18v-7h10v7M6 11h12L12 5 6 11Z' stroke='%23e0c070' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E">
-<script>document.documentElement.className="js"</script>
+<script>
+document.documentElement.className="js";
+(function(){
+  var q=/[?&]lang=(fr|en)/.exec(location.search);
+  var s=null; try{s=localStorage.getItem("at-lang")}catch(e){}
+  var nav=(navigator.language||"en").slice(0,2).toLowerCase();
+  document.documentElement.lang=q?q[1]:(s||(nav==="fr"?"fr":"en"));
+})();
+</script>
 <style>
 
 :root{
@@ -264,7 +276,7 @@ html:not(.js) .js-only{display:none !important}
 <div class="hero" id="top">
   <div class="grain" aria-hidden="true"></div>
   <div class="ember" aria-hidden="true"></div>
-  <div class="art"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-480 0 920 400" preserveAspectRatio="xMaxYMid meet" fill="none" role="img" aria-label="Une salle de pierre aux incrustations d’or" class="scene">
+  <div class="art"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-480 0 920 400" preserveAspectRatio="xMaxYMid meet" fill="none" role="img" aria-label="A stone hall with gold inlay" class="scene">
   <defs>
     <linearGradient id="hallWash" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#f3dc98" stop-opacity=".55"/>
@@ -367,7 +379,7 @@ html:not(.js) .js-only{display:none !important}
 </div>
   <div class="hero-scrim" aria-hidden="true"></div>
   <header class="wrap">
-    <nav class="nav" aria-label="principal">
+    <nav class="nav" aria-label="Main">
       <a class="brand" href="#top" aria-label="ansible-temple">
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
   <path d="M4 19.5h16" stroke="#e0c070" stroke-width="1.4" stroke-linecap="round"/>
@@ -380,8 +392,8 @@ html:not(.js) .js-only{display:none !important}
         <a class="hide-s" href="#confiance"><span data-l="fr">Lire avant de lancer</span><span data-l="en">Read before running</span></a>
         <a class="hide-s" href="https://github.com/elestranobaron/ansible-temple">GitHub</a>
         <div class="lang" role="group" aria-label="Langue / Language">
-          <button type="button" data-set="fr" aria-pressed="true">FR</button>
-          <button type="button" data-set="en" aria-pressed="false">EN</button>
+          <button type="button" data-set="fr" aria-pressed="false">FR</button>
+          <button type="button" data-set="en" aria-pressed="true">EN</button>
         </div>
       </div>
     </nav>
@@ -426,7 +438,7 @@ html:not(.js) .js-only{display:none !important}
         <span data-l="en"><b>Nothing is hidden:</b> the script prints its plan, asks for your confirmation before any <code>sudo</code>, and shows every command before running it. It only installs what is missing. <span id="shortcut-en" class="js-only"></span></span>
       </p>
     </div>
-    <div class="sky js-only" id="sky" role="group" aria-label="Constellation des playbooks">
+    <div class="sky js-only" id="sky" role="group" aria-label="Playbook constellation">
       <p class="sky-cap"><span data-l="fr">Chaque point est un playbook du catalogue</span><span data-l="en">Each point is a playbook of the catalogue</span></p>
     </div>
   </div>
@@ -516,6 +528,15 @@ html:not(.js) .js-only{display:none !important}
     fr: "ansible-temple — choisis un playbook, colle une ligne",
     en: "ansible-temple — pick a playbook, paste one line"
   };
+  var DESCS = {
+    fr: "Choisis un playbook parmi ceux d’un catalogue Ansible, copie la commande, colle-la dans ton terminal. Linux uniquement. Le script affiche son plan et demande ta confirmation avant tout sudo.",
+    en: "Pick a playbook from an Ansible catalogue, copy the command, paste it in your terminal. Linux only. The script prints its plan and asks for confirmation before any sudo."
+  };
+  var ARIA = {
+    scene: { fr: "Une salle de pierre aux incrustations d’or", en: "A stone hall with gold inlay" },
+    nav: { fr: "Principal", en: "Main" },
+    sky: { fr: "Constellation des playbooks", en: "Playbook constellation" }
+  };
   function setLang(l) {
     root.lang = l;
     try { localStorage.setItem("at-lang", l); } catch (e) {}
@@ -523,11 +544,20 @@ html:not(.js) .js-only{display:none !important}
       b.setAttribute("aria-pressed", String(b.dataset.set === l));
     });
     document.title = TITLES[l];
+    var md = document.querySelector('meta[name="description"]');
+    if (md) md.setAttribute("content", DESCS[l]);
+    var scene = document.querySelector("svg.scene");
+    if (scene) scene.setAttribute("aria-label", ARIA.scene[l]);
+    var nav = document.querySelector("nav.nav");
+    if (nav) nav.setAttribute("aria-label", ARIA.nav[l]);
+    var skyEl = document.getElementById("sky");
+    if (skyEl) skyEl.setAttribute("aria-label", ARIA.sky[l]);
+    if (state && state.id) { renderPick(); drawSky(); }
   }
   var q = /[?&]lang=(fr|en)/.exec(location.search);
   var saved = null; try { saved = localStorage.getItem("at-lang"); } catch (e) {}
-  var nav = (navigator.language || "fr").slice(0, 2).toLowerCase();
-  setLang(q ? q[1] : saved || (nav === "fr" ? "fr" : "en"));
+  var navLang = (navigator.language || "en").slice(0, 2).toLowerCase();
+  setLang(q ? q[1] : saved || (navLang === "fr" ? "fr" : "en"));
   document.querySelectorAll(".lang button").forEach(function (b) {
     b.addEventListener("click", function () { setLang(b.dataset.set); });
   });
@@ -536,6 +566,10 @@ html:not(.js) .js-only{display:none !important}
   function catInfo(key) { return CFG.catalogs.filter(function (c) { return c.key === key; })[0]; }
   function playbooks(key) { return (DATA.catalogs[key] || { playbooks: [] }).playbooks; }
   function findPb(key, id) { return playbooks(key).filter(function (p) { return p.id === id; })[0]; }
+  function tr(pb, field) {
+    var en = pb[field + "_en"];
+    return (root.lang === "en" && en) ? en : (pb[field] || "");
+  }
   function firstId(key) {
     var s = CFG.shortcut;
     if (s && s.catalog === key && findPb(key, s.id)) return s.id;
@@ -600,9 +634,9 @@ html:not(.js) .js-only{display:none !important}
       b.dataset.id = pb.id;
       b.style.left = (pts[i].x * 100) + "%";
       b.style.top = (pts[i].y * 100) + "%";
-      b.setAttribute("aria-label", pb.name + (pb.category ? " — " + pb.category : ""));
+      b.setAttribute("aria-label", tr(pb, "name") + (pb.category ? " — " + pb.category : ""));
       b.setAttribute("aria-pressed", String(pb.id === state.id));
-      b.appendChild(el("span", "lbl", pb.name));
+      b.appendChild(el("span", "lbl", tr(pb, "name")));
       b.addEventListener("click", function () { select(state.cat, pb.id, true); });
       sky.appendChild(b);
     });
@@ -614,8 +648,8 @@ html:not(.js) .js-only{display:none !important}
     box.textContent = "";
     if (!pb) return;
     box.appendChild(el("div", "pick-cat", (pb.category ? pb.category + " · " : "") + cat.label));
-    box.appendChild(el("h2", "pick-name", pb.name));
-    box.appendChild(el("p", "pick-desc", pb.description || ""));
+    box.appendChild(el("h2", "pick-name", tr(pb, "name")));
+    box.appendChild(el("p", "pick-desc", tr(pb, "description")));
     if (pb.options && pb.options.length) {
       var parts = pb.options.map(function (o) {
         return o.key + (o.default !== undefined && o.default !== "" ? "=" + o.default : "");
